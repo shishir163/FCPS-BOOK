@@ -15,8 +15,8 @@ const K = { dev: 'fcpsbook.cloud.device', session: 'fcpsbook.cloud.session', own
 const CONTENT = {
   systems: ['name', 'emoji', 'color'],
   nodes: ['name', 'parentId', 'systemId'],
-  qas: ['q', 'qh', 'a', 'nodeId', 'systemId'],
-  exams: ['title', 'th', 'body', 'kind', 'systemId']
+  qas: ['q', 'qh', 'src', 'a', 'nodeId', 'systemId'],
+  exams: ['title', 'th', 'src', 'body', 'kind', 'systemId']
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -390,7 +390,7 @@ function gate(html) {
   return g;
 }
 function hideGate() { const g = $('#cloudGate'); if (g) g.hidden = true; }
-const brand = '<div class="cg-brand"><span class="cg-mark">📚</span><b>FCPS Book</b></div>';
+const brand = '<div class="cg-brand"><span class="cg-mark">📚</span><b>FCPS ANAESTHESIA</b></div>';
 function viewLoading(t) { gate(`<div class="cg-card cg-center">${brand}<div class="cg-spin" aria-hidden="true"></div><p class="cg-sub">${esc(t || 'Opening your book…')}</p></div>`); }
 function viewSetup(msg) { gate(`<div class="cg-card">${brand}<h1>Cloud is not set up yet</h1><p class="cg-sub">${esc(msg)}</p></div>`); }
 /* How to pay: written by the admin in firebase-config.js (window.FCPS_CONTACT). Shown on the waiting and expired screens. */

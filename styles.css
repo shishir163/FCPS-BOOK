@@ -477,3 +477,22 @@ select.sel { height: 36px; border-radius: 10px; border: 1px solid var(--line); b
   body.side-off .main > section { max-width: 1200px; margin-inline: auto; }
   body.side-off .qa-list, body.side-off .results { max-width: none; }
 }
+
+/* ---------- past papers (4.6) ---------- */
+.srcbox { outline: none; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.srcbox .srcchips { margin: 0; }
+.srcbox .ptag { white-space: normal; height: auto; min-height: 28px; padding: 2px 4px 2px 10px; }
+.srcbox .ptag button { border: 0; background: transparent; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }
+.srcprev { color: var(--accent); }
+.srcprev:empty { display: none; }
+.srcsel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.srcsel select { padding: 8px 6px !important; min-width: 0; }
+.bulk-h { display: flex; align-items: center; justify-content: space-between; }
+.radio-row input { flex: none; margin-top: 4px; }
+.radio-row .ptags { margin-top: 4px; }
+.ses { margin-top: 12px; }
+.ses b { font-size: 14px; }
+.ses .chips { margin-top: 6px; }
+.fld-label a:hover { text-decoration: underline; }
+.study-card .em { font-size: 20px; }
+@media (max-width: 899px) { .srcsel { grid-template-columns: 1fr 1fr; } }

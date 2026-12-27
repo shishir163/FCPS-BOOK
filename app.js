@@ -1,10 +1,10 @@
-/* FCPS Book — Phase 4.2 (system sorting, sidebar finder, import from Claude-made files, shaded boxes, better phone layout)
+/* FCPS ANAESTHESIA — Phase 4.6 (past papers, system sorting, sidebar finder, import from Claude-made files, shaded boxes, better phone layout)
  * System > Topic > Subtopic > Question & answer. Offline, stored in IndexedDB.
  */
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.5';
+const APP_VERSION = 'Phase 4.6';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -178,7 +178,7 @@ function qText(q) {
   const c = IX.text.get(q.id);
   if (c && c.u === q.updatedAt) return c;
   const t = stripHtml(q.a);
-  const names = (q.rev || []).map(revById).concat((q.tags || []).map(tagById)).filter(Boolean).map(x => x.name).join(' ');
+  const names = (q.rev || []).map(revById).concat((q.tags || []).map(tagById)).filter(Boolean).map(x => x.name).join(' ') + ' ' + srcsOf(q).map(srcLong).join(' ');
   const rec = { u: q.updatedAt, t, l: (q.q + ' ' + t + ' ' + names).toLowerCase(), ql: q.q.toLowerCase() };
   IX.text.set(q.id, rec);
   return rec;
@@ -188,7 +188,7 @@ function eText(e) {
   const c = IX.text.get(e.id);
   if (c && c.u === e.updatedAt) return c;
   const t = stripHtml(e.body), ek = examById(e.kind), sys = e.systemId && IX.sys.get(e.systemId);
-  const names = (e.rev || []).map(revById).concat((e.tags || []).map(tagById)).filter(Boolean).map(x => x.name).join(' ');
+  const names = (e.rev || []).map(revById).concat((e.tags || []).map(tagById)).filter(Boolean).map(x => x.name).join(' ') + ' ' + srcsOf(e).map(srcLong).join(' ');
   const rec = { u: e.updatedAt, t, l: (e.title + ' ' + t + ' ' + names + ' ' + (ek ? ek.name : '') + ' ' + (sys ? sys.name : '')).toLowerCase(), ql: e.title.toLowerCase() };
   IX.text.set(e.id, rec);
   return rec;
@@ -217,8 +217,191 @@ const allTags = () => TAGS.concat(ST.customTags || []);
 const tagById = id => allTags().find(t => t.id === id);
 const revById = id => REVS.find(r => r.id === id);
 const ptag = (label, color, icon) => `<span class="ptag" style="--t:${color}">${icon ? ic(icon, 12) : ''}${esc(label)}</span>`;
-const qaPills = q => (q.rev || []).map(revById).filter(Boolean).map(r => ptag(r.short, r.color, 'flag')).join('') +
+const srcPills = q => srcsOf(q).map(o => ptag(srcShort(o), pxById(o.e).color)).join('');
+const qaPills = q => srcPills(q) + (q.rev || []).map(revById).filter(Boolean).map(r => ptag(r.short, r.color, 'flag')).join('') +
   (q.tags || []).map(tagById).filter(Boolean).map(t => ptag(t.name, t.color)).join('');
+
+
+/* ============================== past papers: which exam, year and paper a question came from ==============================
+   Saved on the question as short strings: exam|year|month|paper|number, e.g. "fcps|2026|1|1|3". Month, paper and number may be empty. */
+const PX = [
+  { id: 'fcps', name: 'FCPS Final', short: 'FCPS', color: '#3B6FE0' },
+  { id: 'md', name: 'MD Final', short: 'MD', color: '#2FA36B' },
+  { id: 'mid', name: 'FCPS Midterm', short: 'FCPS Midterm', color: '#A24BD8' },
+  { id: 'da', name: 'DA', short: 'DA', color: '#F08A24' },
+  { id: 'mcps', name: 'MCPS', short: 'MCPS', color: '#E0489F' }
+];
+const pxById = id => PX.find(x => x.id === id);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const srcObj = t => { const a = String(t).split('|'); return { e: a[0], y: +a[1] || 0, s: +a[2] || 0, p: +a[3] || 0, n: +a[4] || 0 }; };
+const srcStr = o => [o.e, o.y, o.s || '', o.p || '', o.n || ''].join('|');
+const srcOk = t => { const o = srcObj(t); return !!pxById(o.e) && o.y > 1970 && o.y < 2100 && o.s <= 12 && o.p <= 4; };
+const srcsOf = it => (Array.isArray(it.src) ? it.src : []).filter(srcOk).map(srcObj);
+const srcShort = o => [pxById(o.e).short, o.s ? MONTHS[o.s - 1].slice(0, 3) : '', o.y, o.p ? 'P' + o.p : ''].filter(Boolean).join(' ');
+const srcLong = o => [pxById(o.e).name, o.y, o.s ? MONTHS[o.s - 1] : '', o.p ? 'Paper ' + o.p : '', o.n ? 'Q' + o.n : ''].filter(Boolean).join(' › ');
+/* no empty list is kept, so an untouched question stays exactly as it was */
+const setSrc = (it, list) => { const v = mergeSrc([], list || []); if (v.length) it.src = v; else delete it.src; return it; };
+/* adds new places; a fuller version (with month or paper) replaces a vaguer one of the same exam and year */
+function mergeSrc(old, add) {
+  const out = [];
+  const covers = (a, b) => a.e === b.e && a.y === b.y && (!b.s || a.s === b.s) && (!b.p || a.p === b.p) && (!b.n || a.n === b.n);
+  old.concat(add).filter(srcOk).map(srcObj).forEach(o => {
+    if (out.some(x => covers(x, o))) return;
+    for (let i = out.length - 1; i >= 0; i--) if (covers(o, out[i])) out.splice(i, 1);
+    out.push(o);
+  });
+  return out.map(srcStr);
+}
+
+/* ---------- reading "FCPS January 2026 Paper 1" written in any order ---------- */
+const BN_WORDS = [['এফ\\s*সি\\s*পি\\s*এস', ' fcps '], ['এম\\s*সি\\s*পি\\s*এস', ' mcps '], ['এম\\s*ডি', ' md '], ['ডি\\s*এ(?![\\u0980-\\u09ff])', ' da '],
+  ['মিড\\s*-?\\s*টার্ম', ' midterm '], ['জানুয়ারি|জানুয়ারী', ' january '], ['জুলাই', ' july '], ['পেপার', ' paper ']].map(([a, b]) => [new RegExp(a.normalize('NFC'), 'g'), b]);
+function srcNorm(text) {
+  let t = String(text || '').normalize('NFC').replace(/[\u09e6-\u09ef]/g, c => String(c.charCodeAt(0) - 0x9e6));
+  BN_WORDS.forEach(([a, b]) => { t = t.replace(a, b); });
+  return t.toLowerCase().replace(/\bf\.\s?c\.\s?p\.\s?s\b\.?/g, 'fcps').replace(/\bm\.\s?c\.\s?p\.\s?s\b\.?/g, 'mcps').replace(/\bm\.\s?d\b\.?/g, 'md').replace(/\bd\.\s?a\b\.?/g, 'da')
+    .replace(/\bfcps[\s\-(,:]*mid[\s-]*terms?\b|\bmid[\s-]*terms?[\s\-(,:]*fcps\b|\bmid[\s-]*terms?\b/g, ' xmid ')
+    .replace(/\bdiploma(?:\s+in)?(?:\s+ana?esthesia)?\b/g, 'da')
+    .replace(/\bpart[\s-]*(?:iii|ii|i|[1-3]|one|two)\b/g, ' ')
+    .replace(/\b(?:19|20)\d\d\s*[-–—]\s*(?:19|20)\d\d\b/g, ' ~ ')          /* a range such as 2016–2025 is not one exam */
+    .replace(/([a-z])(\d)/g, '$1 $2').replace(/((?:19|20)\d\d)([a-z])/g, '$1 $2');
+}
+const T_EXAM = '\\b(?:fcps|mcps|md|da|xmid)\\b';
+const T_MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b(?:[\\s\\-\'’.,]*\\d\\d(?!\\d))?';
+const T_YEAR = '\\b(?:19|20)\\d\\d\\b';
+const T_PAPER = '\\bp(?:aper)?[\\s.:\\-]*(?:no[\\s.]*)?(?:iii|ii|i|[1-4]|one|two)\\b|\\b(?:1\\s?st|2\\s?nd|first|second)\\s+paper\\b';
+const T_NO = '\\bq(?:uestion)?[\\s.:\\-]*(?:no[\\s.:\\-]*)?\\d{1,2}\\b';
+const T_ANY = [T_EXAM, T_MONTH, T_YEAR, T_PAPER, T_NO].join('|');
+const paperNo = t => /iii|3/.test(t) ? 3 : /4/.test(t) ? 4 : /ii|2|two|second/.test(t) ? 2 : 1;
+function parseSrc(text) {
+  const t = srcNorm(text), toks = [];
+  const re = new RegExp(`(${T_EXAM})|(${T_MONTH})|(${T_YEAR})|(${T_PAPER})|(${T_NO})`, 'g');
+  let m;
+  while ((m = re.exec(t))) {
+    if (m[1]) toks.push(['e', m[1] === 'xmid' ? 'mid' : m[1]]);
+    else if (m[2]) {
+      toks.push(['s', MONTHS.findIndex(x => x.toLowerCase().startsWith(m[2].slice(0, 3))) + 1]);
+      const yy = m[2].match(/(\d\d)$/); if (yy) toks.push(['y', 2000 + +yy[1]]);
+    } else if (m[3]) toks.push(['y', +m[3]]);
+    else if (m[4]) toks.push(['p', paperNo(m[4].replace(/paper/, ''))]);
+    else toks.push(['n', +m[5].match(/\d+$/)[0]]);
+  }
+  const out = []; let cur = {}, inh = new Set();
+  const next = keep => { out.push(cur); const o = {}; inh = new Set(); keep.forEach(k => { if (cur[k] !== undefined) { o[k] = cur[k]; inh.add(k); } }); cur = o; };
+  toks.forEach(([k, v], i) => {
+    if (k === 'e' && v === 'mid' && cur.e === 'fcps' && !inh.has('e')) {   /* "FCPS January 2023 Midterm" */
+      const after = toks[i + 1];
+      if (cur.y === undefined || !after || !'sy'.includes(after[0])) { cur.e = 'mid'; return; }
+    }
+    /* "FCPS Jan 2018, Jul 2020; MD Jan 2019": MD starts a new place, it does not rename July 2020 */
+    const fresh = k === 'e' && inh.has('e') && cur.y !== undefined && toks[0][0] === 'e' && toks[i + 1] && 'sy'.includes(toks[i + 1][0]);
+    if (cur[k] !== undefined && (!inh.has(k) || fresh)) {
+      if (k === 'n') return;
+      next(k === 'e' ? [] : k === 'p' ? ['e', 'y', 's'] : ['e']);
+    }
+    cur[k] = v; inh.delete(k);
+  });
+  out.push(cur);
+  return mergeSrc([], out.filter(o => o.e && o.y).map(srcStr));
+}
+/* places inside ordinary text where an exam and its year stand together */
+const SRC_RUN = new RegExp(`(?:(?:${T_ANY}|\\b(?:final|exam(?:ination)?|session|anaesthesi(?:a|ology)|written|held|in|of|and)\\b)[\\s,;:.|/()\\[\\]'’&+\\-–—]*){2,}`, 'g');
+function findSrc(text) {
+  const list = [], seen = [];
+  (srcNorm(text).match(SRC_RUN) || []).forEach(run => { const f = parseSrc(run); if (f.length) { list.push(...f); seen.push(run.trim().replace(/xmid/g, 'midterm')); } });
+  return { list: mergeSrc([], list), seen: seen.join(' … ') };
+}
+const allItems = () => S.qas.filter(q => IX.node.get(q.nodeId)).concat(S.exams);
+const itemText = it => it.kind ? it.title : it.q;
+
+/* the exam-year part of a dialog: type it, or choose it from the lists */
+function srcField(init) {
+  let list = mergeSrc([], init || []);
+  const now = new Date().getFullYear(), opt = (v, l) => `<option value="${v}">${l}</option>`;
+  const years = Array.from({ length: now + 2 - 2000 }, (_, i) => now + 1 - i);
+  const last = (ST.lastSrc || []).filter(srcOk);
+  const html = `<div class="fld srcbox" tabindex="-1" autofocus>Exam year<div class="ptags srcchips"></div>
+      <input type="text" class="srcin" aria-label="Type the exam year" placeholder="FCPS January 2026 Paper 1" autocomplete="off" spellcheck="false">
+      <span class="srcprev small" aria-live="polite"></span>
+      <div class="srcsel"><select data-k="e" aria-label="Exam">${opt('', 'Exam')}${PX.map(x => opt(x.id, x.name)).join('')}</select>
+        <select data-k="y" aria-label="Year">${opt('', 'Year')}${years.map(y => opt(y, y)).join('')}</select>
+        <select data-k="s" aria-label="Session">${opt('', 'Session')}${opt(1, 'January')}${opt(7, 'July')}${MONTHS.map((x, i) => i === 0 || i === 6 ? '' : opt(i + 1, x)).join('')}</select>
+        <select data-k="p" aria-label="Paper">${opt('', 'Paper')}${opt(1, 'Paper 1')}${opt(2, 'Paper 2')}</select></div>
+      <div class="btn-row"><button type="button" class="btn small" data-srcadd>${ic('plus', 14)} Add</button>${last.length ? `<button type="button" class="btn small" data-srclast>Same as last: ${esc(last.map(t => srcShort(srcObj(t))).join(', '))}</button>` : ''}</div>
+      <span class="muted small" style="font-weight:400">Type it in any order, or use the lists. Session and paper can stay empty.</span></div>`;
+  const mount = d => {
+    const box = $('.srcbox', d), inp = $('.srcin', box), prev = $('.srcprev', box), chips = $('.srcchips', box), sel = k => $(`[data-k="${k}"]`, box);
+    const show = () => { chips.hidden = !list.length; chips.innerHTML = list.map((t, i) => `<span class="ptag" style="--t:${pxById(srcObj(t).e).color}">${esc(srcLong(srcObj(t)))}<button type="button" data-srcx="${i}" aria-label="Remove ${esc(srcLong(srcObj(t)))}">${ic('close', 12)}</button></span>`).join(''); };
+    const add = l => { list = mergeSrc(list, l); show(); };
+    const look = () => { const f = parseSrc(inp.value); prev.textContent = !inp.value.trim() ? '' : f.length ? '→ ' + f.map(t => srcLong(srcObj(t))).join('  +  ') : 'Write the exam name and the year'; };
+    /* takes whatever is typed or chosen but not added yet; false = it could not be understood */
+    const take = () => {
+      if (inp.value.trim()) { const f = parseSrc(inp.value); if (!f.length) { toast('Write the exam name and the year, such as FCPS January 2026 Paper 1'); inp.focus(); return false; } add(f); inp.value = ''; look(); }
+      const o = { e: sel('e').value, y: +sel('y').value, s: +sel('s').value, p: +sel('p').value };
+      if (o.e || o.y) { if (!o.e || !o.y) { toast('Choose both the exam and the year'); return false; } add([srcStr(o)]); }
+      ['e', 'y', 's', 'p'].forEach(k => { sel(k).value = ''; });
+      return true;
+    };
+    inp.addEventListener('input', look);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
+    box.addEventListener('click', e => {
+      const x = e.target.closest('[data-srcx]');
+      if (x) { list.splice(+x.dataset.srcx, 1); show(); }
+      else if (e.target.closest('[data-srclast]')) add(last);
+      else if (e.target.closest('[data-srcadd]') && !inp.value.trim() && !sel('e').value && !sel('y').value) toast('Type or choose the exam and year first');
+      else if (e.target.closest('[data-srcadd]')) take();
+    });
+    show();
+    return { add, get: () => { if (!take()) return false; if (list.length) { ST.lastSrc = list.slice(-1); saveST(); } return list.slice(); } };
+  };
+  return { html, mount };
+}
+
+/* put one exam year on many questions at once */
+async function bulkSrc(items) {
+  const f = srcField([]); let api = null;
+  const v = await openDialog({
+    title: 'Exam year for many questions', primary: 'Apply', wide: true,
+    html: `${f.html}<div class="fld"><span class="bulk-h">Questions <button type="button" class="btn small" data-all>Select all</button></span>
+      <div class="imp-list">${items.map(it => `<label class="radio-row"><input type="checkbox" data-pick value="${it.id}"><span>${esc(itemText(it).slice(0, 220))}${srcsOf(it).length ? `<span class="ptags">${srcPills(it)}</span>` : ''}</span></label>`).join('')}</div></div>`,
+    onOpen: d => { api = f.mount(d); $('[data-all]', d).addEventListener('click', () => { const b = $$('[data-pick]', d), on = !b.every(x => x.checked); b.forEach(x => { x.checked = on; }); }); },
+    collect: d => {
+      const ids = $$('[data-pick]:checked', d).map(x => x.value), src = api.get(); if (src === false) return false;
+      if (!src.length) { toast('Give the exam and year first'); return false; }
+      if (!ids.length) { toast('Select at least one question'); return false; }
+      return { ids, src };
+    }
+  });
+  if (v) await applySrc(v.ids.map(id => [findItem(id), v.src]));
+}
+async function applySrc(pairs) {
+  const before = pairs.map(([it]) => [it, it.src]), store = async () => {
+    const its = pairs.map(x => x[0]); its.forEach(it => { it.updatedAt = Date.now(); });
+    await save({ qas: its.filter(x => !x.kind), exams: its.filter(x => x.kind) }); reindex(); foldPaper(parseRoute()); render(true);
+  };
+  pairs.forEach(([it, src]) => setSrc(it, mergeSrc(it.src || [], src))); await store();
+  toast(`Exam year added to ${plural(pairs.length, 'question')}`, { undo: async () => { before.forEach(([it, old]) => { if (old) it.src = old; else delete it.src; }); await store(); } });
+}
+/* look through the text already in the book; nothing is saved until the person agrees */
+async function scanSrc() {
+  const found = [];
+  allItems().forEach(it => {
+    if (srcsOf(it).length) return;
+    const a = stripHtml(it.kind ? it.body : it.a), names = (it.tags || []).map(tagById).filter(Boolean).map(t => t.name).join(' ~ ');
+    const f = findSrc([itemText(it), names, a.length > 600 ? a.slice(0, 300) + ' ~ ' + a.slice(-300) : a].join(' ~ '));
+    if (f.list.length) found.push([it, f]);
+  });
+  if (!found.length) { toast('No exam year was found in the text of the remaining questions'); return; }
+  const v = await openDialog({
+    title: `Found in ${plural(found.length, 'question')}`, primary: 'Add the ticked ones', wide: true,
+    html: `<p class="muted small">Untick any that are wrong. <button type="button" class="btn small" data-all>Tick or untick all</button></p>
+      <div class="imp-list">${found.map(([it, f], i) => `<label class="radio-row"><input type="checkbox" data-pick value="${i}" checked><span>${esc(itemText(it).slice(0, 160))}
+        <span class="muted small" style="display:block">Text: “${esc(f.seen.slice(0, 120))}”</span><span class="ptags">${srcPills({ src: f.list })}</span></span></label>`).join('')}</div>`,
+    onOpen: d => $('[data-all]', d).addEventListener('click', () => { const b = $$('[data-pick]', d), on = !b.every(x => x.checked); b.forEach(x => { x.checked = on; }); }),
+    collect: d => $$('[data-pick]:checked', d).map(x => found[+x.value])
+  });
+  if (v && v.length) await applySrc(v.map(([it, f]) => [it, f.list]));
+}
 
 const EXAMS = [
   { id: 'viva', name: 'Viva', plural: 'Viva', color: '#3B6FE0', icon: 'chat', one: 'entry', many: 'entries', add: 'New viva' },
@@ -533,16 +716,21 @@ async function deleteCustomTag(id) {
   return true;
 }
 function dlgTags(cur) {
+  const f = srcField(cur.src); let api = null;
   return openDialog({
-    title: 'Tags and revision', primary: 'Apply',
-    html: `<div class="fld">Revision list<div class="tgls">${REVS.map(r => tglChip('rev', r.id, r.name, r.color, (cur.rev || []).includes(r.id))).join('')}</div>
+    title: 'Tags and exam year', primary: 'Apply',
+    html: `${f.html}
+      <div class="fld">Revision list<div class="tgls">${REVS.map(r => tglChip('rev', r.id, r.name, r.color, (cur.rev || []).includes(r.id))).join('')}</div>
         <span class="muted small" style="font-weight:400">Choose when you want to read this again. Every list is under Revision and tags.</span></div>
       <div class="fld">Tags<div class="tgls" id="tgTags">${allTags().map(t => tglChip('tag', t.id, t.name, t.color, (cur.tags || []).includes(t.id), !TAGS.includes(t))).join('')}
         <button type="button" class="chip add" id="tgNew">${ic('plus', 14)} New tag</button></div></div>`,
     onOpen: d => {
+      api = f.mount(d);
       d.addEventListener('click', async e => {
         if (e.target.closest('#tgNew')) {
           const t = await dlgNewTag(); if (!t) return;
+          const px = parseSrc(t.name);   /* a tag such as "FCPS 2026 January Paper 1" is an exam year */
+          if (px.length) { api.add(px); toast('Added as an exam year'); return; }
           ST.customTags.push(t); saveST();
           $('#tgNew', d).insertAdjacentHTML('beforebegin', tglChip('tag', t.id, t.name, t.color, true, true));
           return;
@@ -551,7 +739,7 @@ function dlgTags(cur) {
         if (x && await deleteCustomTag(x.dataset.deltag)) x.closest('.tgl-wrap').remove();
       });
     },
-    collect: d => ({ rev: $$('[data-kind=rev]:checked', d).map(x => x.value), tags: $$('[data-kind=tag]:checked', d).map(x => x.value) })
+    collect: d => { const src = api.get(); return src === false ? false : { src, rev: $$('[data-kind=rev]:checked', d).map(x => x.value), tags: $$('[data-kind=tag]:checked', d).map(x => x.value) }; }
   });
 }
 
@@ -645,6 +833,7 @@ function parseRoute() {
   if (p[0] === 's' && p[1]) return { v: 'system', id: p[1] };
   if (p[0] === 'n' && p[1]) return { v: 'node', id: p[1], qa: p[2] };
   if (p[0] === 'search') return { v: 'search', q: decodeURIComponent(p.slice(1).join('/')) };
+  if (p[0] === 'papers') return { v: 'papers', e: p[1], y: p[2], s: p[3], p: p[4] };
   if (p[0] === 'study') return { v: 'study', key: p[1] };
   if (p[0] === 'exam' && p[1]) return { v: 'exam', kind: p[1], id: p[2] };
   if (p[0] === 'cards') return { v: 'cards', scope: p[1] || 'all', id: p[2] };
@@ -703,7 +892,7 @@ function viewHome() {
   }
   return `<section>
     <div class="home-head">
-      <div><h1>FCPS Book</h1><p class="tally">${plural(S.systems.length, 'system')}, ${plural(nT, 'topic')}, ${plural(nQ, 'question')}</p></div>
+      <div><h1>FCPS ANAESTHESIA</h1><p class="tally">${plural(S.systems.length, 'system')}, ${plural(nT, 'topic')}, ${plural(nQ, 'question')}</p></div>
       <div class="head-actions">
         ${last ? `<a class="btn resume" href="#/n/${last.id}">${ic('book', 16)}<span class="t">Continue: ${esc(last.name)}</span></a>` : ''}
         <a class="btn" href="#/cards/all">${ic('cards', 16)} Flashcards</a>
@@ -713,7 +902,7 @@ function viewHome() {
       </div>
     </div>
     ${banner}
-    ${S.systems.length ? studyRow() + examRow() : ''}
+    ${S.systems.length ? studyRow() + paperRow() + examRow() : ''}
     ${S.systems.length ? `<div class="sort-row"><label>Sort systems ${sortSelect('sysSort')}</label></div>
       <div class="grid" id="grid">${sortedSystems().map(sysCard).join('')}
       <button class="card add" data-act="add-system">${ic('plus', 18)} Add system</button></div>
@@ -761,7 +950,7 @@ function qaCard(q, i, o = {}) {
       </div>
       <span class="qa-tools">
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${q.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
-        <button class="icon-btn" data-act="qa-tags" data-id="${q.id}" aria-label="Tags and revision" title="Tags and revision">${ic('tag', 17)}</button>
+        <button class="icon-btn" data-act="qa-tags" data-id="${q.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
         <button class="icon-btn" data-act="edit-qa" data-id="${q.id}" aria-label="Edit question" title="Edit">${ic('edit', 17)}</button>
         <button class="icon-btn" data-act="qa-menu" data-id="${q.id}" aria-label="More options" title="More">${ic('dots', 17)}</button>
         <span class="icon-btn chev" aria-hidden="true">${ic('down', 17)}</span>
@@ -793,7 +982,7 @@ function viewNode(n) {
       <button class="chip add" data-act="add-sub" data-id="${topic.id}">${ic('plus', 14)} Subtopic</button>
     </div>
     ${qs.length ? `<div class="list-bar"><span>${plural(qs.length, 'question')}</span>
-        ${qs.length > 1 ? `<span><button class="btn small ghost" data-act="collapse-all">Collapse all</button> <button class="btn small ghost" data-act="expand-all">Expand all</button></span>` : ''}</div>
+        ${qs.length > 1 ? `<span><button class="btn small ghost" data-act="bulk-src">Exam year for many</button> <button class="btn small ghost" data-act="collapse-all">Collapse all</button> <button class="btn small ghost" data-act="expand-all">Expand all</button></span>` : ''}</div>
       <div class="qa-list">${qs.map((q, i) => qaCard(q, i)).join('')}</div>`
       : `<div class="empty" style="margin-top:20px"><p>No questions here yet.</p><button class="btn primary" data-act="new-qa" data-id="${n.id}">${ic('plus', 16)} New question</button></div>`}
   </section>`;
@@ -848,6 +1037,86 @@ function viewStudy(key) {
   </section>`;
 }
 
+/* ---------- past papers: exam > year > January/July > Paper 1/2 ---------- */
+const sesName = s => s ? MONTHS[s - 1] : 'Session not set', papName = p => p ? 'Paper ' + p : 'Paper not set';
+const last0 = (a, b) => (a || 99) - (b || 99);          /* "not set" goes last */
+const sysRank = it => { const n = !it.kind && IX.node.get(it.nodeId), y = IX.sys.get(it.systemId); return (it.kind ? 1e6 : 0) + (y ? y.order : 999) * 1000 + (n ? n.order : 0); };
+/* [{ s, p, items }] for one exam and year */
+function paperGroups(e, y) {
+  const g = new Map();
+  allItems().forEach(it => srcsOf(it).forEach(o => { if (o.e === e && o.y === y) { const k = o.s + '-' + o.p; if (!g.has(k)) g.set(k, { s: o.s, p: o.p, rows: [] }); g.get(k).rows.push([o.n, it]); } }));
+  return [...g.values()].sort((a, b) => last0(a.s, b.s) || last0(a.p, b.p))
+    .map(x => ({ s: x.s, p: x.p, items: x.rows.sort((a, b) => last0(a[0], b[0]) || sysRank(a[1]) - sysRank(b[1])).map(r => r[1]) }));
+}
+const noYear = () => allItems().filter(it => !srcsOf(it).length);
+const repeated = () => allItems().filter(it => srcsOf(it).length > 1).sort((a, b) => srcsOf(b).length - srcsOf(a).length);
+/* the questions a past-paper page lists */
+function paperItems(r) {
+  if (r.v !== 'papers' || !r.e) return [];
+  if (r.e === 'none') return r.y ? noYear().filter(it => r.y === 'x' ? !!it.kind : !it.kind && it.systemId === r.y) : [];
+  if (r.e === 'repeat') return repeated();
+  if (!r.y) return [];
+  return paperGroups(r.e, +r.y).filter(g => (r.s === undefined || g.s === +r.s) && (r.p === undefined || g.p === +r.p)).flatMap(g => g.items);
+}
+/* past-paper pages open with the answers hidden, so a paper can be tried first */
+let folded = [];
+function foldPaper(r) {
+  const ids = paperItems(r).map(x => x.id), was = new Set(folded);
+  folded.forEach(id => { if (!ids.includes(id)) collapsed.delete(id); });
+  ids.forEach(id => { if (!was.has(id)) collapsed.add(id); });
+  folded = ids;
+}
+const anyCard = (it, i) => it.kind ? entryCard(it, i, { path: true }) : qaCard(it, i, { path: true });
+const pxCount = id => allItems().filter(it => srcsOf(it).some(o => o.e === id)).length;
+const pxCard = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small>${plural(n, 'question')}</small></span></a>`;
+const pxCards = () => PX.map(x => pxCard('#/papers/' + x.id, x.color, 'file', x.name, pxCount(x.id))).join('');
+const paperRow = () => `<div class="fld-label"><a href="#/papers">Past papers</a></div><div class="study-row" aria-label="Past papers">${pxCards()}</div>`;
+const foldBtns = n => n > 1 ? `<span><button class="btn small ghost" data-act="expand-all">Show all answers</button> <button class="btn small ghost" data-act="collapse-all">Hide all answers</button></span>` : '';
+function viewPapers(r) {
+  const top = (crumbs, title, subt, actions, color) => `<section style="--c:${color || 'var(--accent)'}"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All systems</a>${sep}${crumbs}</nav>
+    <div class="page-head"><div class="grow"><div class="bar-accent"></div><h1>${esc(title)}</h1><p class="sub">${subt}</p></div><div class="actions">${actions || ''}</div></div>`;
+  const home = `<a href="#/papers">Past papers</a>`;
+  const none = msg => `<div class="empty" style="margin-top:22px"><p>${msg}</p></div>`;
+  if (r.e === 'repeat') {
+    const its = repeated();
+    return top(`${home}${sep}<span>Repeated questions</span>`, 'Repeated questions', 'Questions marked with more than one exam, the most repeated first.') +
+      (its.length ? `<div class="list-bar"><span>${plural(its.length, 'question')}</span>${foldBtns(its.length)}</div><div class="qa-list">${its.map(anyCard).join('')}</div>` : none('Nothing yet. When a question has two or more exam years, it appears here.')) + '</section>';
+  }
+  if (r.e === 'none') {
+    if (r.y) {
+      const its = paperItems(r), y = IX.sys.get(r.y), name = r.y === 'x' ? 'Exam sections' : y ? y.name : '';
+      return top(`${home}${sep}<a href="#/papers/none">No year yet</a>${sep}<span>${esc(name)}</span>`, name, `${plural(its.length, 'question')} without an exam year`,
+        its.length ? `<button class="btn primary" data-act="bulk-src">${ic('tag', 16)} Exam year for many</button>` : '') +
+        (its.length ? `<div class="list-bar"><span></span>${foldBtns(its.length)}</div><div class="qa-list">${its.map(anyCard).join('')}</div>` : none('Every question here has an exam year.')) + '</section>';
+    }
+    const its = noYear(), by = new Map(); its.forEach(it => { const k = it.kind ? 'x' : it.systemId; by.set(k, (by.get(k) || 0) + 1); });
+    return top(`${home}${sep}<span>No year yet</span>`, 'No year yet', `${plural(its.length, 'question')}. Choose a system.`) +
+      `<div class="study-row">${sortedSystems().filter(x => by.get(x.id)).map(x => `<a class="study-card" style="--c:${x.color}" href="#/papers/none/${x.id}"><span class="em">${esc(x.emoji)}</span><span><b>${esc(x.name)}</b><small>${plural(by.get(x.id), 'question')}</small></span></a>`).join('')}${by.get('x') ? pxCard('#/papers/none/x', '#64748B', 'clip', 'Exam sections', by.get('x')) : ''}</div></section>`;
+  }
+  const px = pxById(r.e);
+  if (!px) {
+    return top('<span>Past papers</span>', 'Past papers', 'Questions arranged by exam, year and paper.', `<button class="btn" data-act="scan-src">${ic('search', 16)} Find years in my questions</button>`) +
+      `<div class="study-row">${pxCards()}</div><div class="study-row">${pxCard('#/papers/repeat', '#EF5B5B', 'flag', 'Repeated questions', repeated().length)}${pxCard('#/papers/none', '#64748B', 'tag', 'No year yet', noYear().length)}</div>
+      <p class="hint">To place a question here, use its tag button and write the exam year, such as FCPS January 2026 Paper 1.</p></section>`;
+  }
+  if (!r.y) {
+    const years = [...new Set(allItems().flatMap(it => srcsOf(it).filter(o => o.e === px.id).map(o => o.y)))].sort((a, b) => b - a);
+    return top(`${home}${sep}<span>${esc(px.name)}</span>`, px.name, plural(years.length, 'year'), '', px.color) +
+      (years.length ? `<div class="topics">${years.map(y => {
+        const g = paperGroups(px.id, y), n = new Set(g.flatMap(x => x.items.map(i => i.id))).size;
+        return `<article class="topic" style="--c:${px.color}"><div class="topic-top"><a href="#/papers/${px.id}/${y}">${y}</a></div><span class="pill">${plural(n, 'question')}</span>
+          ${[...new Set(g.map(x => x.s))].map(m => `<div class="ses"><b>${sesName(m)}</b><div class="chips">${g.filter(x => x.s === m).map(x => `<a class="chip" href="#/papers/${px.id}/${y}/${m}/${x.p}">${papName(x.p)} <i>${x.items.length}</i></a>`).join('')}</div></div>`).join('')}</article>`;
+      }).join('')}</div>` : none(`No ${esc(px.name)} question yet. Use the tag button on any question and write its exam year.`)) + '</section>';
+  }
+  const y = +r.y, all = paperGroups(px.id, y), one = r.s !== undefined, shown = one ? all.filter(g => g.s === +r.s && (r.p === undefined || g.p === +r.p)) : all;
+  const total = shown.reduce((a, g) => a + g.items.length, 0), base = `#/papers/${px.id}/${y}`;
+  const chip = (href, label, n, on) => `<a class="chip${on ? ' on' : ''}" href="${href}">${esc(label)} <i>${n}</i></a>`;
+  return top(`${home}${sep}<a href="#/papers/${px.id}">${esc(px.name)}</a>${sep}${one ? `<a href="${base}">${y}</a>${sep}<span>${sesName(+r.s)}, ${papName(+r.p)}</span>` : `<span>${y}</span>`}`,
+    `${px.name} ${y}`, one ? `${sesName(+r.s)}, ${papName(+r.p)}: ${plural(total, 'question')}` : plural(total, 'question'), '', px.color) +
+    `<div class="chips">${chip(base, 'Whole year', all.reduce((a, g) => a + g.items.length, 0), !one)}${all.map(g => chip(`${base}/${g.s}/${g.p}`, `${sesName(g.s)}, ${papName(g.p)}`, g.items.length, one && g.s === +r.s && g.p === +r.p)).join('')}</div>` +
+    (total ? `<div class="list-bar"><span>Tap a question to see its answer</span>${foldBtns(total)}</div>${shown.map(g => `${one ? '' : `<h2 class="group-title sysgroup" style="--c:${px.color}">${sesName(g.s)}, ${papName(g.p)}</h2>`}<div class="qa-list">${g.items.map((it, j) => anyCard(it, j)).join('')}</div>`).join('')}` : none('No question here yet.')) + '</section>';
+}
+
 /* ---------- exam sections (Viva, OSPE, Long case, Short case) ---------- */
 let examSys = '';
 function entryCard(e, i, o = {}) {
@@ -860,7 +1129,7 @@ function entryCard(e, i, o = {}) {
       <div class="qa-title">${path}${titleBlock(e, 'h3')}${pills ? `<div class="ptags">${pills}</div>` : ''}</div>
       <span class="qa-tools">
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${e.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
-        <button class="icon-btn" data-act="qa-tags" data-id="${e.id}" aria-label="Tags and revision" title="Tags and revision">${ic('tag', 17)}</button>
+        <button class="icon-btn" data-act="qa-tags" data-id="${e.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
         <button class="icon-btn" data-act="edit-entry" data-id="${e.id}" aria-label="Edit" title="Edit">${ic('edit', 17)}</button>
         <button class="icon-btn" data-act="entry-menu" data-id="${e.id}" aria-label="More options" title="More">${ic('dots', 17)}</button>
         <span class="icon-btn chev" aria-hidden="true">${ic('down', 17)}</span>
@@ -1005,7 +1274,8 @@ function renderTree() {
       <a class="tname" href="${href}">${emoji ? `<span class="em">${esc(emoji)}</span>` : ''}<span class="t">${esc(name)}</span></a>
       <span class="tcount">${count || ''}</span></div>`;
   $('#treeNav', sb).innerHTML = `<a class="tree-home${r.v === 'home' ? ' on' : ''}" href="#/">${ic('home', 17)} All systems</a>` +
-    `<a class="tree-home${r.v === 'study' ? ' on' : ''}" href="#/study/night">${ic('flag', 17)} Revision and tags</a>` + navExtra(r);
+    `<a class="tree-home${r.v === 'study' ? ' on' : ''}" href="#/study/night">${ic('flag', 17)} Revision and tags</a>` +
+    `<a class="tree-home${r.v === 'papers' ? ' on' : ''}" href="#/papers">${ic('file', 17)} Past papers</a>` + navExtra(r);
   const sel = $('#sideSort', sb); if (sel) sel.value = ST.sysSort || 'custom';
   const list = sortedSystems().filter(x => !q || x.name.toLowerCase().includes(q));
   let h = '';
@@ -1034,7 +1304,7 @@ function renderTree() {
 let flashId = null;
 function render(keepScroll) {
   const main = $('#main'), sc = main.scrollTop, r = parseRoute();
-  let html = '', title = 'FCPS Book';
+  let html = '', title = 'FCPS ANAESTHESIA';
   if (r.v === 'system') {
     const s = IX.sys.get(r.id); if (!s) { location.hash = '#/'; return; }
     html = viewSystem(s); title = s.name;
@@ -1047,6 +1317,8 @@ function render(keepScroll) {
     const qi = $('#q'); if (qi && document.activeElement !== qi) qi.value = r.q;
   } else if (r.v === 'study') {
     html = viewStudy(r.key); title = 'Revision and tags';
+  } else if (r.v === 'papers') {
+    html = viewPapers(r); title = 'Past papers';
   } else if (r.v === 'exam') {
     const ek = examById(r.kind); if (!ek) { location.hash = '#/'; return; }
     html = viewExam(r.kind); title = ek.plural;
@@ -1055,7 +1327,7 @@ function render(keepScroll) {
   } else html = viewHome();
   if (r.v !== 'search') { const qi = $('#q'); if (qi && document.activeElement !== qi) qi.value = ''; }
   main.innerHTML = html;
-  document.title = title === 'FCPS Book' ? title : `${title} · FCPS Book`;
+  document.title = title === 'FCPS ANAESTHESIA' ? title : `${title} · FCPS ANAESTHESIA`;
   main.scrollTop = keepScroll ? sc : 0;
   const fid = r.v === 'node' ? r.qa : (r.v === 'exam' ? r.id : null);
   if (fid) { const el = $('#qa-' + fid); if (el) { el.classList.remove('closed'); collapsed.delete(fid); el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }
@@ -1067,7 +1339,7 @@ function onRoute() {
   if (parseRoute().v !== 'cards') FC = null;
   ensureExpanded(parseRoute()); markSeen(parseRoute());
   document.body.classList.remove('drawer');
-  closeMenu(); render();
+  closeMenu(); foldPaper(parseRoute()); render();
 }
 
 /* ============================== note formatting (colour, highlight, font, size) ============================== */
@@ -1348,7 +1620,7 @@ function openEditor(nodeId, qa, kind) {
       </div>
     </div>
     <div class="ed-q"><label>${isEntry ? 'Title' : 'Question'}</label><div id="edQ" class="rich qtext qedit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${isEntry ? 'Title' : 'Question'}" data-ph="${isEntry ? 'Type a title' : 'Type the question'}"></div>
-      <div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and revision</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div></div>
+      <div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and exam year</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div></div>
     <div class="tb" role="toolbar" aria-label="Formatting">
       <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option><option value="default">Default font</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
       <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option><option value="default">Normal size</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
@@ -1376,9 +1648,9 @@ function openEditor(nodeId, qa, kind) {
   const edSys = isEntry ? $('#edSys', d) : null;
   eq.innerHTML = qa ? richTitle(qa) || linesToHtml(isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? (isEntry ? qa.body : qa.a) : '';
   if (edSys) edSys.value = (qa && qa.systemId) || '';
-  let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice();
-  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + (edSys ? edSys.value : '');
-  const showPills = () => { $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev }) || '<span class="muted small">None yet</span>'; };
+  let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice(), edSrc = ((qa && qa.src) || []).slice();
+  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '');
+  const showPills = () => { $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev, src: edSrc }) || '<span class="muted small">None yet</span>'; };
   normaliseBlocks(ed); paint(ed); paint(eq.parentNode);
   let base = snap();
   showPills();
@@ -1565,7 +1837,7 @@ function openEditor(nodeId, qa, kind) {
     const a = e.target.closest('[data-e]');
     if (a) {
       if (a.dataset.e === 'cancel') tryClose();
-      else if (a.dataset.e === 'tags') dlgTags({ tags: edTags, rev: edRev }).then(v => { if (v) { edTags = v.tags; edRev = v.rev; showPills(); } });
+      else if (a.dataset.e === 'tags') dlgTags({ tags: edTags, rev: edRev, src: edSrc }).then(v => { if (v) { edSrc = v.src; edTags = v.tags; edRev = v.rev; showPills(); } });
       else if (a.dataset.e === 'tpl') { record(false); if (stripHtml(ed.innerHTML)) ed.insertAdjacentHTML('beforeend', CASE_TEMPLATES[kind]); else ed.innerHTML = CASE_TEMPLATES[kind]; record(false); }
       else doSave(a.dataset.e === 'next');
     }
@@ -1607,18 +1879,18 @@ function openEditor(nodeId, qa, kind) {
     try {
       if (isEntry) {
         const sid = edSys.value || null;
-        if (qa) { qa.title = qv; setRich(qa, 'th'); qa.body = a; qa.systemId = sid; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ exams: [qa] }); }
+        if (qa) { qa.title = qv; setRich(qa, 'th'); setSrc(qa, edSrc); qa.body = a; qa.systemId = sid; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ exams: [qa] }); }
         else {
           const sibs = examsOf(kind);
           rec = { id: uid(), kind, title: qv, body: a, systemId: sid, tags: edTags.slice(), rev: edRev.slice(), order: sibs.length ? Math.max(...sibs.map(x => x.order)) + 1 : 0, createdAt: Date.now(), updatedAt: Date.now() };
-          setRich(rec, 'th');
+          setRich(rec, 'th'); setSrc(rec, edSrc);
           S.exams.push(rec); await save({ exams: [rec] });
         }
-      } else if (qa) { qa.q = qv; setRich(qa, 'qh'); qa.a = a; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ qas: [qa] }); }
+      } else if (qa) { qa.q = qv; setRich(qa, 'qh'); setSrc(qa, edSrc); qa.a = a; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ qas: [qa] }); }
       else {
         const sibs = qasOf(nodeId);
         rec = { id: uid(), systemId: n.systemId, nodeId, q: qv, a, tags: edTags.slice(), rev: edRev.slice(), order: sibs.length ? Math.max(...sibs.map(x => x.order)) + 1 : 0, createdAt: Date.now(), updatedAt: Date.now() };
-        setRich(rec, 'qh');
+        setRich(rec, 'qh'); setSrc(rec, edSrc);
         S.qas.push(rec); await save({ qas: [rec] });
       }
     } catch (e) { return; }
@@ -1652,7 +1924,7 @@ function pickBackup() {
       if (all.every(d => d && d.app === 'fcps-book-import')) await importDocument(all.length > 1 ? mergeImportFiles(all) : all[0]);
       else if (all.length === 1) await importBackup(all[0]);
       else throw new Error('bad');
-    } catch (e) { if (!e || e.message !== 'cancelled') toast('That file could not be read. Choose a backup or an import file made for FCPS Book.'); }
+    } catch (e) { if (!e || e.message !== 'cancelled') toast('That file could not be read. Choose a backup or an import file made for this app.'); }
   };
   i.click();
 }
@@ -1689,6 +1961,7 @@ async function importDocument(data) {
   let dup = 0, newTopics = 0; const unknownTags = new Set();
   const findTag = t => { const v = String(t).trim().toLowerCase(); const f = allTags().find(x => x.id.toLowerCase() === v || x.name.toLowerCase() === v); if (!f) unknownTags.add(String(t)); return f ? f.id : null; };
   const findRev = t => { const v = String(t).trim().toLowerCase(); const f = REVS.find(x => x.id === v || x.name.toLowerCase() === v || x.short.toLowerCase() === v); return f ? f.id : null; };
+  const mapS = v => mergeSrc([], (Array.isArray(v) ? v : v ? [v] : []).flatMap(parseSrc));
   const mapT = arr => [...new Set((Array.isArray(arr) ? arr : []).map(findTag).filter(Boolean))];
   const mapR = arr => [...new Set((Array.isArray(arr) ? arr : []).map(findRev).filter(Boolean))];
 
@@ -1722,7 +1995,7 @@ async function importDocument(data) {
     if (choice.skip && set.has(k)) { dup++; return; }
     set.add(k);
     let a = sanitize(asHtml(q.a), false); if (!stripHtml(a)) a = '';
-    added.qas.push({ id: uid(), systemId: node.systemId, nodeId: node.id, q: qt, a, tags: mapT(q.tags), rev: mapR(q.rev), order: ordFor(node.id), createdAt: now, updatedAt: now });
+    added.qas.push(setSrc({ id: uid(), systemId: node.systemId, nodeId: node.id, q: qt, a, tags: mapT(q.tags), rev: mapR(q.rev), order: ordFor(node.id), createdAt: now, updatedAt: now }, mapS(q.exam)));
   });
   files.forEach((x, i) => (x.topics || []).forEach(t => {
     const tn = getNode(sysTarget[i], null, t.name); addQs(tn, t.questions);
@@ -1734,7 +2007,7 @@ async function importDocument(data) {
     const all = S.exams.concat(added.exams).filter(z => z.kind === e.kind);
     if (choice.skip && all.some(z => normQ(z.title) === normQ(e.title))) { dup++; return; }
     let body = sanitize(asHtml(e.body), false); if (!stripHtml(body)) body = '';
-    added.exams.push({ id: uid(), kind: e.kind, title: String(e.title).trim(), body, systemId: sid, tags: mapT(e.tags), rev: mapR(e.rev), order: all.length ? Math.max(...all.map(z => z.order)) + 1 : 0, createdAt: now, updatedAt: now });
+    added.exams.push(setSrc({ id: uid(), kind: e.kind, title: String(e.title).trim(), body, systemId: sid, tags: mapT(e.tags), rev: mapR(e.rev), order: all.length ? Math.max(...all.map(z => z.order)) + 1 : 0, createdAt: now, updatedAt: now }, mapS(e.exam)));
   });
 
   await save({ systems: added.systems, nodes: added.nodes, qas: added.qas, exams: added.exams });
@@ -1760,8 +2033,8 @@ async function importBackup(data) {
   const systems = data.systems.filter(s => sysIds.has(s.id)).map(s => ({ id: s.id, name: String(s.name), emoji: s.emoji || '📚', color: SAFE_COLOR.test(s.color || '') ? s.color : COLORS[0], order: +s.order || 0, createdAt: s.createdAt || Date.now() }));
   const nodes = data.nodes.filter(n => n && n.id && n.name && sysIds.has(n.systemId)).map(n => ({ id: n.id, systemId: n.systemId, parentId: n.parentId || null, name: String(n.name), order: +n.order || 0, createdAt: n.createdAt || Date.now() }));
   const nodeIds = new Set(nodes.map(n => n.id));
-  const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), ...(q.qh ? { qh: sanitize(q.qh, false) } : {}), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
-  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && examById(x.kind)).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
+  const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), ...(srcsOf(q).length ? { src: q.src.filter(srcOk) } : {}), ...(q.qh ? { qh: sanitize(q.qh, false) } : {}), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
+  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && examById(x.kind)).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(srcsOf(x).length ? { src: x.src.filter(srcOk) } : {}), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
   const mode = await openDialog({
     title: 'Restore from backup', primary: 'Restore', wide: false,
     html: `<p>This file has ${plural(systems.length, 'system')}, ${plural(nodes.length, 'topic/subtopic')}, ${plural(qas.length, 'question')} and ${exams.length} exam ${exams.length === 1 ? 'entry' : 'entries'}.</p>
@@ -1805,7 +2078,7 @@ async function openSettings() {
       <div class="set-sec"><h3>Backup and import</h3><p class="muted small">Last backup: ${last}. Use a backup file to move your book between your MacBook and iPhone, and to keep it safe.</p>
         <div class="btn-row"><button type="button" class="btn" id="bkExport">${ic('download', 16)} Export backup</button><button type="button" class="btn" id="bkImport">${ic('upload', 16)} Restore from backup</button><button type="button" class="btn" id="docImport">${ic('upload', 16)} Import questions from a file</button></div></div>
       <div class="set-sec"><h3>Storage</h3><p class="muted small">${est ? est + '. ' : ''}${persisted === true ? 'This browser has marked your data as persistent.' : 'For the safest storage, install the app: on Mac use Safari > File > Add to Dock; on iPhone use Share > Add to Home Screen.'}</p></div>
-      <p class="muted small">FCPS Book, ${APP_VERSION}</p>`,
+      <p class="muted small">FCPS ANAESTHESIA, ${APP_VERSION}</p>`,
     onOpen: d => {
       d.addEventListener('click', e => {
         const t = e.target.closest('.theme-btn');
@@ -1835,10 +2108,12 @@ const ACT = {
   'import-file': () => pickBackup(),
   'dash-down': () => { ST.dashSize = Math.max(11, (ST.dashSize || 17) - 1); saveST(); applyLook(); },
   'dash-up': () => { ST.dashSize = Math.min(22, (ST.dashSize || 17) + 1); saveST(); applyLook(); },
+  'scan-src': () => scanSrc(),
+  'bulk-src': () => { const r = parseRoute(); bulkSrc(r.v === 'node' ? qasOf(r.id) : paperItems(r)); },
   'qa-tags': async el => {
     const q = findItem(el.dataset.id); if (!q) return;
-    const v = await dlgTags({ tags: q.tags || [], rev: q.rev || [] }); if (!v) return;
-    q.tags = v.tags; q.rev = v.rev; q.updatedAt = Date.now();
+    const v = await dlgTags({ tags: q.tags || [], rev: q.rev || [], src: q.src || [] }); if (!v) return;
+    setSrc(q, v.src); q.tags = v.tags; q.rev = v.rev; q.updatedAt = Date.now();
     await save({ [storeOf(q)]: [q] }); reindex(); render(true);
   },
   'rev-remove': async el => {
@@ -1853,7 +2128,7 @@ const ACT = {
     const e = S.exams.find(x => x.id === el.dataset.id); if (!e) return;
     openMenu(el, [
       { label: 'Edit', icon: 'edit', run: () => openEditor(null, e, e.kind) },
-      { label: 'Tags and revision', icon: 'tag', run: () => ACT['qa-tags']({ dataset: { id: e.id } }) },
+      { label: 'Tags and exam year', icon: 'tag', run: () => ACT['qa-tags']({ dataset: { id: e.id } }) },
       { label: 'Move to another section', icon: 'move', run: () => moveEntry(e.id) },
       '-', ...(parseRoute().v === 'exam' ? [...orderItems('exams', examsOf(e.kind), e.id, false), '-'] : []),
       { label: 'Delete', icon: 'trash', danger: true, run: () => deleteEntry(e.id) }
@@ -1900,7 +2175,7 @@ const ACT = {
     const q = S.qas.find(x => x.id === el.dataset.id);
     openMenu(el, [
       { label: 'Edit', icon: 'edit', run: () => openEditor(q.nodeId, q) },
-      { label: 'Tags and revision', icon: 'tag', run: () => ACT['qa-tags']({ dataset: { id: q.id } }) },
+      { label: 'Tags and exam year', icon: 'tag', run: () => ACT['qa-tags']({ dataset: { id: q.id } }) },
       { label: 'Move to another topic', icon: 'move', run: () => moveQa(q.id) },
       '-', ...(parseRoute().v === 'node' ? [...orderItems('qas', qasOf(q.nodeId), q.id, false), '-'] : []),
       { label: 'Delete question', icon: 'trash', danger: true, run: () => deleteQa(q.id) }
@@ -1984,7 +2259,7 @@ async function start() {
   [S.systems, S.nodes, S.qas, S.exams] = await Promise.all(STORES.map(readAll));
   if (!S.systems.length && !ST.seeded) await seed(); else await migrateSystems();
   reindex();
-  ensureExpanded(parseRoute()); markSeen(parseRoute());
+  ensureExpanded(parseRoute()); markSeen(parseRoute()); foldPaper(parseRoute());
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
