@@ -46,13 +46,14 @@ or Settings > Import questions from a file.
   Topics and subtopics are created when missing and matched by name when they exist.
 - `q` is plain text (drop the "Q1." numbering). `a` is HTML: p, b, i, u, ul, ol, li, h3, h4, table, tr, th, td, br, sub, sup.
   Colours and highlights may be given as span style (color, background-color). A box is a table with one cell whose style
-  may hold `background-color` and `border-left:5px solid #RRGGBB`. Everything else is removed.
+  may hold `background-color` and `border-left:5px solid #RRGGBB`. A figure is `<img class="fig-c" src="data:image/jpeg;base64,..." style="width:60%">` (fig-l, fig-c or fig-r for left, centre, right);
+  keep each one under about 180 KB and a whole answer under 900 KB. Everything else is removed.
   Plain text is also accepted and is split into paragraphs at line breaks.
 - Do not shorten, summarise or reword the text of the documents. Keep every question and every answer as written.
 - `tags` (optional): High-yield, Very important, Must-know, Hard topic, Viva, Written, OSPE, Long case, Short case.
   `rev` (optional): Night before exam, 1 week before exam, Last month. Unknown names are left out.
 - `exam` (optional, on a question or an exam entry): where it was asked, as text or a list, for example
-  `"exam": ["FCPS January 2026 Paper 1", "MD July 2024"]`. Exams: FCPS (final), MD (final), FCPS Midterm, DA, MCPS. The year is required;
+  `"exam": ["FCPS January 2026 Paper 1", "MD July 2024"]`. Exams: FCPS (final), MD (Anaesthesia), MD Critical Care, FCPS Midterm, DA, MCPS, FRCA (final). The year is required;
   month, paper and question number are optional, in any order. Never guess an exam year that the document does not give.
 - `exams[].kind` is one of: `viva`, `ospe`, `long`, `short`. `system` is optional.
 - Questions that already exist in the same topic are skipped (compared by question text).

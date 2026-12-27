@@ -496,3 +496,50 @@ select.sel { height: 36px; border-radius: 10px; border: 1px solid var(--line); b
 .fld-label a:hover { text-decoration: underline; }
 .study-card .em { font-size: 20px; }
 @media (max-width: 899px) { .srcsel { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- figures (4.7) ---------- */
+.rich img { height: auto; max-width: 100%; border-radius: 6px; background: #fff; }
+.rich img.fig-c { display: block; margin: .3em auto; }
+.rich img.fig-l { float: left; margin: .2em 1em .5em 0; }
+.rich img.fig-r { float: right; margin: .2em 0 .5em 1em; }
+.rich::after { content: ""; display: block; clear: both; }
+.ed-a-wrap { position: relative; }
+.editable img { cursor: pointer; }
+.figbox { position: absolute; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; }
+.fighandle { position: absolute; right: -14px; bottom: -14px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 3px solid var(--surface); box-shadow: 0 1px 5px rgba(0,0,0,.35); pointer-events: auto; cursor: nwse-resize; touch-action: none; }
+.figbox.flip .fighandle { right: auto; left: -14px; cursor: nesw-resize; }
+.figbar input { width: 130px; flex: none; accent-color: var(--accent); }
+.figbar .fval { min-width: 42px; font-size: 13px; flex: none; }
+.tblbar .tact.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+/* ---------- print (4.7) ---------- */
+#printArea { display: none; }
+dialog.printer[open] { display: flex; flex-direction: column; width: min(900px, 97vw); height: min(94vh, 1100px); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.pr-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.pr-size { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 230px; }
+.pr-size input { flex: 1; min-width: 60px; max-width: 220px; accent-color: var(--accent); }
+.pr-val { min-width: 46px; }
+.pr-go { display: flex; gap: 8px; margin-left: auto; }
+.pr-view { flex: 1; min-height: 0; overflow: auto; background: var(--surface2); padding: 12px; }
+.pr-sheet { width: 794px; min-height: 1123px; margin: 0 auto; padding: 53px; background: #fff; color: var(--ink); box-shadow: 0 2px 14px rgba(0,0,0,.2); }
+.pr-in { --note-size: 15px; }
+.pr-path { font-size: 12px; color: #586783; margin-bottom: 6px; }
+.pr-q, .pr-in .rich.qtext { font-size: 18px; line-height: 1.4; margin: 0 0 8px; }
+h1.pr-q { white-space: pre-wrap; }
+.pr-q .q1 { display: block; }
+.pr-q .qrest { display: block; font-size: .88em; font-weight: 400; margin-top: 6px; }
+.pr-src { font-size: 12px; color: #586783; margin-bottom: 8px; }
+.pr-a { border-top: 1px solid #B9C4D6; padding-top: 12px; line-height: 1.55; }
+.pr-in .rich table { display: table; overflow: visible; }
+.pr-in .rich th, .pr-in .rich td { border-color: #9AA7BC; }
+@media (max-width: 899px) { dialog.printer[open] { width: 100vw; height: 100dvh; border-radius: 0; border: 0; margin: 0; inset: 0; padding-top: env(safe-area-inset-top, 0px); } }
+@page { margin: 14mm; }
+@media print {
+  body.printing > *:not(#printArea) { display: none !important; }
+  html:has(body.printing), body.printing { height: auto; overflow: visible; background: #fff; }
+  body.printing #printArea { display: block; color: var(--ink); background: #fff; }
+  #printArea * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printArea img { break-inside: avoid; max-height: 230mm; }
+  #printArea tr { break-inside: avoid; }
+  #printArea h1, #printArea h3, #printArea h4 { break-after: avoid; }
+}

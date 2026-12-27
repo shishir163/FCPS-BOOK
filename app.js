@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.6';
+const APP_VERSION = 'Phase 4.7';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -45,6 +45,8 @@ const P = {
   ul: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>',
   ol: '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14.5c0-1 2.5-1 2.5.3 0 1-2.5 2.2-2.5 3.2h2.7"/>',
   table: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 15h18M9 5v14M15 5v14"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
+  print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>',
   eraser: '<path d="m7 20-4-4 10-10 7 7-6 7z"/><path d="M9 20h11"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
@@ -226,10 +228,12 @@ const qaPills = q => srcPills(q) + (q.rev || []).map(revById).filter(Boolean).ma
    Saved on the question as short strings: exam|year|month|paper|number, e.g. "fcps|2026|1|1|3". Month, paper and number may be empty. */
 const PX = [
   { id: 'fcps', name: 'FCPS Final', short: 'FCPS', color: '#3B6FE0' },
-  { id: 'md', name: 'MD Final', short: 'MD', color: '#2FA36B' },
+  { id: 'md', name: 'MD Anaesthesia', short: 'MD Anaes', color: '#2FA36B' },
+  { id: 'mdcc', name: 'MD Critical Care', short: 'MD CCM', color: '#14A3A3' },
   { id: 'mid', name: 'FCPS Midterm', short: 'FCPS Midterm', color: '#A24BD8' },
   { id: 'da', name: 'DA', short: 'DA', color: '#F08A24' },
-  { id: 'mcps', name: 'MCPS', short: 'MCPS', color: '#E0489F' }
+  { id: 'mcps', name: 'MCPS', short: 'MCPS', color: '#E0489F' },
+  { id: 'frca', name: 'FRCA Final', short: 'FRCA', color: '#EF5B5B' }
 ];
 const pxById = id => PX.find(x => x.id === id);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -254,19 +258,20 @@ function mergeSrc(old, add) {
 }
 
 /* ---------- reading "FCPS January 2026 Paper 1" written in any order ---------- */
-const BN_WORDS = [['এফ\\s*সি\\s*পি\\s*এস', ' fcps '], ['এম\\s*সি\\s*পি\\s*এস', ' mcps '], ['এম\\s*ডি', ' md '], ['ডি\\s*এ(?![\\u0980-\\u09ff])', ' da '],
+const BN_WORDS = [['এফ\\s*সি\\s*পি\\s*এস', ' fcps '], ['এম\\s*সি\\s*পি\\s*এস', ' mcps '], ['এফ\\s*আর\\s*সি\\s*এ', ' frca '], ['ক্রিটিক্যাল\\s*কেয়ার', ' critical care '], ['এম\\s*ডি', ' md '], ['ডি\\s*এ(?![\\u0980-\\u09ff])', ' da '],
   ['মিড\\s*-?\\s*টার্ম', ' midterm '], ['জানুয়ারি|জানুয়ারী', ' january '], ['জুলাই', ' july '], ['পেপার', ' paper ']].map(([a, b]) => [new RegExp(a.normalize('NFC'), 'g'), b]);
 function srcNorm(text) {
   let t = String(text || '').normalize('NFC').replace(/[\u09e6-\u09ef]/g, c => String(c.charCodeAt(0) - 0x9e6));
   BN_WORDS.forEach(([a, b]) => { t = t.replace(a, b); });
-  return t.toLowerCase().replace(/\bf\.\s?c\.\s?p\.\s?s\b\.?/g, 'fcps').replace(/\bm\.\s?c\.\s?p\.\s?s\b\.?/g, 'mcps').replace(/\bm\.\s?d\b\.?/g, 'md').replace(/\bd\.\s?a\b\.?/g, 'da')
+  return t.toLowerCase().replace(/\bf\.\s?c\.\s?p\.\s?s\b\.?/g, 'fcps').replace(/\bm\.\s?c\.\s?p\.\s?s\b\.?/g, 'mcps').replace(/\bf\.\s?r\.\s?c\.\s?a\b\.?/g, 'frca').replace(/\bm\.\s?d\b\.?/g, 'md')
+    .replace(/\bmd\b([^;,\n]{0,30}?)\b(?:critical\s*care(?:\s*medicine)?|ccm|icu)\b/g, ' xmdcc $1 ').replace(/\bcritical\s*care(?:\s*medicine)?[\s\-(,:]*md\b/g, ' xmdcc ').replace(/\bd\.\s?a\b\.?/g, 'da')
     .replace(/\bfcps[\s\-(,:]*mid[\s-]*terms?\b|\bmid[\s-]*terms?[\s\-(,:]*fcps\b|\bmid[\s-]*terms?\b/g, ' xmid ')
     .replace(/\bdiploma(?:\s+in)?(?:\s+ana?esthesia)?\b/g, 'da')
     .replace(/\bpart[\s-]*(?:iii|ii|i|[1-3]|one|two)\b/g, ' ')
     .replace(/\b(?:19|20)\d\d\s*[-–—]\s*(?:19|20)\d\d\b/g, ' ~ ')          /* a range such as 2016–2025 is not one exam */
     .replace(/([a-z])(\d)/g, '$1 $2').replace(/((?:19|20)\d\d)([a-z])/g, '$1 $2');
 }
-const T_EXAM = '\\b(?:fcps|mcps|md|da|xmid)\\b';
+const T_EXAM = '\\b(?:fcps|mcps|frca|md|da|xmid|xmdcc)\\b';
 const T_MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b(?:[\\s\\-\'’.,]*\\d\\d(?!\\d))?';
 const T_YEAR = '\\b(?:19|20)\\d\\d\\b';
 const T_PAPER = '\\bp(?:aper)?[\\s.:\\-]*(?:no[\\s.]*)?(?:iii|ii|i|[1-4]|one|two)\\b|\\b(?:1\\s?st|2\\s?nd|first|second)\\s+paper\\b';
@@ -278,7 +283,7 @@ function parseSrc(text) {
   const re = new RegExp(`(${T_EXAM})|(${T_MONTH})|(${T_YEAR})|(${T_PAPER})|(${T_NO})`, 'g');
   let m;
   while ((m = re.exec(t))) {
-    if (m[1]) toks.push(['e', m[1] === 'xmid' ? 'mid' : m[1]]);
+    if (m[1]) toks.push(['e', m[1].replace(/^x/, '')]);
     else if (m[2]) {
       toks.push(['s', MONTHS.findIndex(x => x.toLowerCase().startsWith(m[2].slice(0, 3))) + 1]);
       const yy = m[2].match(/(\d\d)$/); if (yy) toks.push(['y', 2000 + +yy[1]]);
@@ -308,7 +313,7 @@ function parseSrc(text) {
 const SRC_RUN = new RegExp(`(?:(?:${T_ANY}|\\b(?:final|exam(?:ination)?|session|anaesthesi(?:a|ology)|written|held|in|of|and)\\b)[\\s,;:.|/()\\[\\]'’&+\\-–—]*){2,}`, 'g');
 function findSrc(text) {
   const list = [], seen = [];
-  (srcNorm(text).match(SRC_RUN) || []).forEach(run => { const f = parseSrc(run); if (f.length) { list.push(...f); seen.push(run.trim().replace(/xmid/g, 'midterm')); } });
+  (srcNorm(text).match(SRC_RUN) || []).forEach(run => { const f = parseSrc(run); if (f.length) { list.push(...f); seen.push(run.trim().replace(/xmid/g, 'midterm').replace(/xmdcc/g, 'md critical care')); } });
   return { list: mergeSrc([], list), seen: seen.join(' … ') };
 }
 const allItems = () => S.qas.filter(q => IX.node.get(q.nodeId)).concat(S.exams);
@@ -509,6 +514,18 @@ const lum = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\)|[a-z]+)$/i;
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'HEAD', 'IMG', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'NOSCRIPT']);
 
+/* a figure: a picture kept inside the answer, with its width (percent) and place. Pictures from other sites are not kept. */
+const FIG_SRC = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const FIG_POS = ['fig-l', 'fig-c', 'fig-r'];
+const figPos = n => FIG_POS.find(c => n.classList.contains(c)) || 'fig-c';
+const figWidth = n => { const m = /^([\d.]+)%$/.exec(n.style.width || ''); return m ? Math.min(100, Math.max(8, Math.round(+m[1]))) : 60; };
+function figHtml(n, paste) {
+  const src = n.getAttribute('src') || '';
+  if (!(FIG_SRC.test(src) || (paste && src.startsWith('blob:' + location.origin)))) return '';
+  return `<img class="${figPos(n)}" src="${src}" alt="Figure" style="width:${figWidth(n)}%">`;
+}
+const hasBody = h => !!stripHtml(h) || /<img /.test(h || '');
+
 function sanitize(html, paste) {
   const t = document.createElement('template');
   t.innerHTML = html || '';
@@ -520,6 +537,7 @@ function walk(root, paste) {
     if (n.nodeType === 3) { out += esc(n.nodeValue.replace(/\u200b/g, '').replace(/\u00a0/g, ' ')); return; }
     if (n.nodeType !== 1) return;
     const tag = n.tagName;
+    if (tag === 'IMG') { out += figHtml(n, paste); return; }
     if (SKIP_TAGS.has(tag) || (n.namespaceURI && n.namespaceURI.indexOf('svg') > -1)) return;
     const inner = walk(n, paste);
     const st = n.style || {};
@@ -951,6 +969,7 @@ function qaCard(q, i, o = {}) {
       <span class="qa-tools">
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${q.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
         <button class="icon-btn" data-act="qa-tags" data-id="${q.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
+        <button class="icon-btn" data-act="print-item" data-id="${q.id}" aria-label="Print" title="Print or save as PDF">${ic('print', 17)}</button>
         <button class="icon-btn" data-act="edit-qa" data-id="${q.id}" aria-label="Edit question" title="Edit">${ic('edit', 17)}</button>
         <button class="icon-btn" data-act="qa-menu" data-id="${q.id}" aria-label="More options" title="More">${ic('dots', 17)}</button>
         <span class="icon-btn chev" aria-hidden="true">${ic('down', 17)}</span>
@@ -1130,6 +1149,7 @@ function entryCard(e, i, o = {}) {
       <span class="qa-tools">
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${e.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
         <button class="icon-btn" data-act="qa-tags" data-id="${e.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
+        <button class="icon-btn" data-act="print-item" data-id="${e.id}" aria-label="Print" title="Print or save as PDF">${ic('print', 17)}</button>
         <button class="icon-btn" data-act="edit-entry" data-id="${e.id}" aria-label="Edit" title="Edit">${ic('edit', 17)}</button>
         <button class="icon-btn" data-act="entry-menu" data-id="${e.id}" aria-label="More options" title="More">${ic('dots', 17)}</button>
         <span class="icon-btn chev" aria-hidden="true">${ic('down', 17)}</span>
@@ -1165,7 +1185,7 @@ function fcScope(scope, id) {
   else if (scope === 'sys') { const s = IX.sys.get(id); if (s) { qs = S.qas.filter(q => q.systemId === id); title = s.name; back = '#/s/' + id; } }
   else if (scope === 'rev') { const r = revById(id); if (r) { qs = S.qas.filter(q => (q.rev || []).includes(id)); title = r.name; back = '#/study/' + id; } }
   else if (scope === 'tag') { const t = tagById(id); if (t) { qs = S.qas.filter(q => (q.tags || []).includes(id)); title = t.name; back = '#/study/' + id; } }
-  return { qs: qs.filter(q => IX.node.get(q.nodeId) && stripHtml(q.a)), title, back };
+  return { qs: qs.filter(q => IX.node.get(q.nodeId) && hasBody(q.a)), title, back };
 }
 function fcStart(key, ids, title, back) {
   ids = ids.slice(); if (ST.fcShuffle !== false) shuffleArr(ids);
@@ -1406,7 +1426,7 @@ function rewriteLine(box, change) {
     const runs = [];
     const read = n => {
       if (n.nodeType === 3) { if (n.nodeValue) { const f = fmtOf(n, box); if (change) change(n, f); runs.push({ node: n, f }); } }
-      else if (n.nodeName === 'BR') runs.push({ br: true, node: n });
+      else if (n.nodeName === 'BR' || n.nodeName === 'IMG') runs.push({ br: true, node: n });
       else if (n.nodeType === 1) Array.from(n.childNodes).forEach(read);
     };
     nodes.forEach(read);
@@ -1477,8 +1497,7 @@ function cellsIn(root, range) {
   return Array.from(root.querySelectorAll('td,th')).filter(c => c === one || (!range.collapsed && range.intersectsNode(c)));
 }
 /* keep text readable: light text on a dark box or highlight, and no black text on a night theme (display only) */
-function paint(root) {
-  const night = (THEMES.find(t => t.id === ST.theme) || {}).night;
+function paint(root, night = (THEMES.find(t => t.id === ST.theme) || {}).night) {
   root.querySelectorAll('.on-dark,.lift').forEach(e => { e.classList.remove('on-dark', 'lift'); if (!e.getAttribute('class')) e.removeAttribute('class'); });
   root.querySelectorAll('.rich [style], [style].rich').forEach(e => {
     const bg = parseColor(e.style.backgroundColor), col = parseColor(e.style.color);
@@ -1576,6 +1595,78 @@ function cursorIn(el) {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 
+/* ---------- figures ---------- */
+const FIG_MAX = 180 * 1024, ITEM_MAX = 900 * 1024;   /* one cloud record can hold about 1 MB */
+/* make a picture small enough to keep in the book: at most 1400 px, about 180 KB */
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; });
+    const w0 = im.naturalWidth || 800, h0 = im.naturalHeight || 600;
+    let side = 1400, q = 0.86, out = '';
+    for (let k = 0; k < 9; k++) {
+      const f = Math.min(1, side / Math.max(w0, h0)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w0 * f)); c.height = Math.max(1, Math.round(h0 * f));
+      const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      out = c.toDataURL('image/jpeg', q);
+      if (out.length <= FIG_MAX) break;
+      if (q > 0.7) q -= 0.08; else side = Math.round(Math.min(side, Math.max(w0, h0)) * 0.82);
+    }
+    if (!FIG_SRC.test(out)) throw new Error('image');
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+/* while editing, pictures are short blob links, so typing and undo stay fast */
+function figLinks() {
+  const m = new Map(), back = new Map();
+  const link = data => {
+    if (back.has(data)) return back.get(data);
+    const [h, b] = data.split(','), bin = atob(b), a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    const u = URL.createObjectURL(new Blob([a], { type: h.slice(5).split(';')[0] }));
+    m.set(u, data); back.set(data, u); return u;
+  };
+  return {
+    link,
+    open: html => String(html || '').replace(/src="(data:image\/[^"]+)"/g, (x, d) => { try { return `src="${link(d)}"`; } catch (e) { return x; } }),
+    close: html => html.replace(/src="(blob:[^"]+)"/g, (x, u) => `src="${m.get(u) || ''}"`),
+    done: () => m.forEach((d, u) => URL.revokeObjectURL(u))
+  };
+}
+
+/* ---------- print (and Save as PDF from the print window) ---------- */
+function printItem(it) {
+  const n = !it.kind && IX.node.get(it.nodeId), y = IX.sys.get(it.systemId), src = srcsOf(it).map(srcLong);
+  const path = it.kind ? [examById(it.kind).name, y && y.name].filter(Boolean).join(' › ') : n ? pathOf(n) : '';
+  const inner = `<div class="pr-path">${esc(path)}</div>${titleBlock(it, 'h1', 'pr-q')}${src.length ? `<div class="pr-src">${src.map(esc).join('<br>')}</div>` : ''}<div class="rich pr-a">${(it.kind ? it.body : it.a) || ''}</div>`;
+  const area = document.createElement('div'); area.id = 'printArea'; area.dataset.theme = 'light';
+  area.innerHTML = `<div class="pr-in">${inner}</div>`;
+  const d = document.createElement('dialog'); d.className = 'printer';
+  d.innerHTML = `<div class="pr-top"><b>Print</b><span class="pr-size"><button type="button" class="btn small" data-z="-5" aria-label="Smaller">A−</button><input type="range" min="50" max="200" step="5" aria-label="Print size"><button type="button" class="btn small" data-z="5" aria-label="Larger">A+</button><b class="pr-val"></b></span>
+      <span class="pr-go"><button type="button" class="btn" data-x>Close</button><button type="button" class="btn primary" data-go>${ic('print', 16)} Print</button></span></div>
+    <div class="pr-view"><div class="pr-sheet" data-theme="light"><div class="pr-in">${inner}</div></div></div>`;
+  document.body.append(area, d);
+  paint(area, false); paint(d, false);
+  const range = $('input', d), sheet = $('.pr-sheet', d), title = document.title;
+  const set = v => {
+    v = Math.min(200, Math.max(50, v)); ST.printSize = v; saveST(); range.value = v; $('.pr-val', d).textContent = v + '%';
+    $$('.pr-in', d).concat($$('.pr-in', area)).forEach(e => { e.style.zoom = v / 100; });
+  };
+  const fit = () => { sheet.style.zoom = Math.min(1, ($('.pr-view', d).clientWidth - 24) / 794); };
+  range.addEventListener('input', () => set(+range.value));
+  d.addEventListener('click', e => {
+    const z = e.target.closest('[data-z]');
+    if (z) set(ST.printSize + +z.dataset.z);
+    else if (e.target.closest('[data-x]')) d.close();
+    else if (e.target.closest('[data-go]')) window.print();
+  });
+  window.addEventListener('resize', fit);
+  d.addEventListener('close', () => { window.removeEventListener('resize', fit); document.body.classList.remove('printing'); document.title = title; area.remove(); d.remove(); });
+  document.body.classList.add('printing');
+  document.title = itemText(it).split('\n')[0].replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80).trim() || title;   /* becomes the PDF file name */
+  d.showModal(); set(ST.printSize || 100); fit();
+}
+
 /* ---------- formatted questions and titles ---------- */
 const plainOf = h => String(h || '').replace(/<br>(?=<\/(p|li|h3|h4|blockquote)>)/g, '').replace(/<(ul|ol)[^>]*>/g, '\n')
   .replace(/<\/(p|li|h3|h4|blockquote|tr)>|<br>/g, '\n').replace(/<[^>]+>/g, '')
@@ -1634,6 +1725,7 @@ function openEditor(nodeId, qa, kind) {
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
+      <button type="button" class="tbtn" data-fnew title="Insert figure" aria-label="Insert figure">${ic('image', 17)}</button><input type="file" accept="image/*" multiple hidden data-ffile>
       <span class="sep"></span>
       ${tb('removeFormat', ic('eraser', 17), 'Clear formatting')}${tb('undo', ic('undo', 17), 'Undo')}${tb('redo', ic('redo', 17), 'Redo')}
       <div class="pal" hidden></div>
@@ -1642,11 +1734,16 @@ function openEditor(nodeId, qa, kind) {
       <span class="lbl">Table</span>
       ${[['rowAbove', '+ Row above'], ['rowBelow', '+ Row below'], ['colLeft', '+ Column left'], ['colRight', '+ Column right'], ['delRow', '− Delete row'], ['delCol', '− Delete column'], ['select', 'Select table'], ['after', 'Write below'], ['delTable', 'Delete table']].map(([k, l]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}">${l}</button>`).join('')}
     </div>
-    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div></div>`;
+    <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
+      <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
+      ${[['fig-l', 'Left side'], ['fig-c', 'Centre'], ['fig-r', 'Right side'], ['up', 'Move up'], ['down', 'Move down'], ['after', 'Write below'], ['del', 'Delete figure']].map(([k, l]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-f="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div></div>`;
+  const figs = figLinks();
   document.body.appendChild(d);
   const ed = $('#edA', d), eq = $('#edQ', d), pal = $('.pal', d);
   const edSys = isEntry ? $('#edSys', d) : null;
-  eq.innerHTML = qa ? richTitle(qa) || linesToHtml(isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? (isEntry ? qa.body : qa.a) : '';
+  eq.innerHTML = qa ? richTitle(qa) || linesToHtml(isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? figs.open(isEntry ? qa.body : qa.a) : '';
   if (edSys) edSys.value = (qa && qa.systemId) || '';
   let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice(), edSrc = ((qa && qa.src) || []).slice();
   const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '');
@@ -1669,7 +1766,7 @@ function openEditor(nodeId, qa, kind) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus(); caretSet(el, H.list[to].c);
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus(); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -1736,6 +1833,79 @@ function openEditor(nodeId, qa, kind) {
     pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
   };
   $('.tblbar', d).addEventListener('mousedown', e => e.preventDefault());
+
+  /* figures: tap one to select it, then drag its corner or use the bar */
+  let fig = null;
+  const figbar = $('.figbar', d), figbox = $('.figbox', d), frange = $('[data-frange]', d), wrap = $('.ed-a-wrap', d), handle = $('.fighandle', d);
+  const showFig = () => {
+    if (fig && !ed.contains(fig)) fig = null;
+    figbar.hidden = figbox.hidden = !fig; if (!fig) return;
+    const r = fig.getBoundingClientRect(), w = wrap.getBoundingClientRect(), pos = figPos(fig);
+    Object.assign(figbox.style, { left: r.left - w.left + wrap.scrollLeft + 'px', top: r.top - w.top + wrap.scrollTop + 'px', width: r.width + 'px', height: r.height + 'px' });
+    figbox.classList.toggle('flip', pos === 'fig-r');
+    frange.value = figWidth(fig); $('.fval', figbar).textContent = figWidth(fig) + '%';
+    $$('[data-f^="fig-"]', figbar).forEach(b => b.classList.toggle('on', b.dataset.f === pos));
+  };
+  const setFig = v => { fig.style.width = Math.min(100, Math.max(8, Math.round(v))) + '%'; showFig(); };
+  const pick = el => { if (el === fig) return; fig = el; showFig(); };
+  const topOf = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
+  ed.addEventListener('click', e => { cur = ed; pick(e.target.tagName === 'IMG' ? e.target : null); });
+  ed.addEventListener('input', () => showFig());
+  ed.addEventListener('load', () => showFig(), true);
+  const onSize = () => showFig(); window.addEventListener('resize', onSize);
+  frange.addEventListener('input', () => { if (fig) setFig(+frange.value); });
+  frange.addEventListener('change', () => record(false, ed));
+  handle.addEventListener('pointerdown', e => {
+    if (!fig) return; e.preventDefault(); handle.setPointerCapture(e.pointerId);
+    const cs = getComputedStyle(fig.parentNode), full = fig.parentNode.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), x0 = e.clientX, w0 = fig.getBoundingClientRect().width, pos = figPos(fig);
+    const move = m => setFig((w0 + (m.clientX - x0) * (pos === 'fig-r' ? -1 : pos === 'fig-c' ? 2 : 1)) / full * 100);
+    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); record(false, ed); };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  });
+  const figAct = op => {
+    if (!fig || !ed.contains(fig)) return;
+    cur = ed; record(false);
+    if (/^-?\d+$/.test(op)) setFig(figWidth(fig) + +op);
+    else if (FIG_POS.includes(op)) { fig.classList.remove(...FIG_POS); fig.classList.add(op); }
+    else if (op === 'after') { const t = topOf(fig), p = lineAfter(t); fig = null; ed.focus(); cursorIn(p); }
+    else if (op === 'del') { const h = fig.parentNode; fig.remove(); fig = null; if (h !== ed && !h.textContent.trim() && !h.children.length) h.innerHTML = '<br>'; }
+    else {
+      /* lift the figure out of a line of text first, then move it past one block at a time */
+      let t = topOf(fig);
+      if (t.nodeName !== 'P' || t.textContent.trim() || t.querySelectorAll('img').length > 1) { const p = document.createElement('p'); (op === 'up' ? t.before(p) : t.after(p)); p.appendChild(fig); if (!t.textContent.trim() && !t.querySelector('img')) t.remove(); }
+      else if (op === 'up' && t.previousElementSibling) t.previousElementSibling.before(t);
+      else if (op === 'down' && t.nextElementSibling) t.nextElementSibling.after(t);
+      fig.scrollIntoView({ block: 'nearest' });
+    }
+    record(false); showFig();
+  };
+  const addFigures = async files => {
+    files = Array.from(files).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name)); if (!files.length) return;
+    for (const f of files) {
+      let data; try { data = await shrinkImage(f); } catch (e) { toast('That picture could not be opened. Try a JPG or PNG.'); continue; }
+      if (!d.isConnected) return;
+      if (figs.close(ed.innerHTML).length + data.length > ITEM_MAX) { toast('This answer is full of figures. Put the next figure in another question.'); return; }
+      cur = ed; let im;
+      withSel(() => {
+        im = document.createElement('img'); im.className = 'fig-c'; im.alt = 'Figure'; im.style.width = '60%'; im.src = figs.link(data);
+        const sel = getSelection(), r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+        const at = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode).closest('td,th,li');
+        if (at && ed.contains(at)) { r.collapse(false); r.insertNode(im); return; }
+        let top = r ? r.startContainer : null; if (top === ed) top = ed.childNodes[Math.max(0, r.startOffset - 1)] || null;
+        top = topOf(top);
+        const p = document.createElement('p'); p.appendChild(im);
+        if (!top) ed.appendChild(p); else if (top.nodeName === 'P' && !top.textContent.trim() && !top.querySelector('img')) top.replaceWith(p); else top.after(p);
+        cursorIn(lineAfter(p));
+      });
+      fig = im; showFig();
+    }
+  };
+  $('[data-ffile]', d).addEventListener('change', e => { const f = Array.from(e.target.files); e.target.value = ''; addFigures(f); });
+  figbar.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  ed.addEventListener('keydown', e => {
+    if (!fig || e.metaKey || e.ctrlKey) return;
+    if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); figAct('del'); } else pick(null);
+  });
   /* Tab moves to the next cell; Tab in the last cell adds a row */
   ed.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
@@ -1764,7 +1934,7 @@ function openEditor(nodeId, qa, kind) {
     cur.focus();
     if (saved && cur.contains(saved.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
-    record(false); fn(); paint(cur === ed ? ed : eq.parentNode); record(false); onSel();
+    record(false); fn(); paint(cur === ed ? ed : eq.parentNode); record(false); onSel(); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => {
@@ -1780,10 +1950,12 @@ function openEditor(nodeId, qa, kind) {
     el.addEventListener('paste', e => {
       e.preventDefault();
       const cd = e.clipboardData, html = cd.getData('text/html');
+      const pics = Array.from(cd.files || []).filter(f => /^image\//.test(f.type));
+      if (pics.length && !stripHtml(html) && !cd.getData('text/plain').trim()) { if (el === ed) addFigures(pics); else toast('Figures go in the answer. Tap inside the answer first.'); return; }
       if (html) document.execCommand('insertHTML', false, sanitize(html, true));
       else document.execCommand('insertHTML', false, cd.getData('text/plain').split(/\r?\n/).map(l => `<p>${l.trim() ? esc(l) : '<br>'}</p>`).join(''));
     });
-    el.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
+    el.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); if (el === ed) addFigures(e.dataTransfer.files); } });
   });
 
   const swatch = (c, attr, none) => c === 'none'
@@ -1828,6 +2000,9 @@ function openEditor(nodeId, qa, kind) {
     }
     const ap = e.target.closest('[data-apply]');
     if (ap) { const k = ap.dataset.apply; applyColor(k, k === 'fore' ? ST.lastFore || '#C62828' : ST.lastBack || '#FFF176'); return; }
+    if (e.target.closest('[data-fnew]')) { if (cur !== ed) { cur = ed; saved = null; } $('[data-ffile]', d).click(); return; }
+    const fa = e.target.closest('[data-f]');
+    if (fa) { figAct(fa.dataset.f); return; }
     const ta = e.target.closest('[data-t]');
     if (ta) { tableAct(ta.dataset.t); return; }
     const tn = e.target.closest('[data-tnew]');
@@ -1857,7 +2032,7 @@ function openEditor(nodeId, qa, kind) {
     });
   });
 
-  const cleanup = () => { document.removeEventListener('selectionchange', onSel); d.close(); d.remove(); };
+  const cleanup = () => { document.removeEventListener('selectionchange', onSel); window.removeEventListener('resize', onSize); figs.done(); d.close(); d.remove(); };
   const tryClose = async () => {
     if (snap() !== base) { const ok = await confirmDlg('Discard changes?', 'You have unsaved changes.', 'Discard'); if (!ok) return; }
     cleanup();
@@ -1873,8 +2048,9 @@ function openEditor(nodeId, qa, kind) {
     const rich = /<(?!\/?p>|br>)/.test(titleHtml) ? titleHtml : '';
     const setRich = (o, k) => { if (rich) o[k] = rich; else delete o[k]; return o; };
     normaliseBlocks(ed);
-    let a = sanitize(ed.innerHTML, false).replace(/(<\/table>)(<p><br><\/p>)+$/, '$1');
-    if (!stripHtml(a)) a = '';
+    let a = sanitize(figs.close(ed.innerHTML), false).replace(/(<\/table>)(<p><br><\/p>)+$/, '$1');
+    if (!hasBody(a)) a = '';
+    if (a.length + titleHtml.length > ITEM_MAX) { toast('This answer is too large to save online. Remove a figure or split the question.'); return; }
     let rec = qa;
     try {
       if (isEntry) {
@@ -1896,7 +2072,7 @@ function openEditor(nodeId, qa, kind) {
     } catch (e) { return; }
     reindex(); flashId = rec.id;
     if (next) {
-      eq.innerHTML = ''; ed.innerHTML = ''; cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); render(true); toast('Saved. Ready for the next one.');
+      eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
   d.showModal();
@@ -1994,7 +2170,7 @@ async function importDocument(data) {
     const set = seenFor(node.id), k = normQ(qt);
     if (choice.skip && set.has(k)) { dup++; return; }
     set.add(k);
-    let a = sanitize(asHtml(q.a), false); if (!stripHtml(a)) a = '';
+    let a = sanitize(asHtml(q.a), false); if (!hasBody(a)) a = '';
     added.qas.push(setSrc({ id: uid(), systemId: node.systemId, nodeId: node.id, q: qt, a, tags: mapT(q.tags), rev: mapR(q.rev), order: ordFor(node.id), createdAt: now, updatedAt: now }, mapS(q.exam)));
   });
   files.forEach((x, i) => (x.topics || []).forEach(t => {
@@ -2006,7 +2182,7 @@ async function importDocument(data) {
     if (e.system) { const idx = files.findIndex(f => normName(f.name) === normName(e.system)); sid = idx > -1 ? sysTarget[idx] : (auto(e.system) || null); }
     const all = S.exams.concat(added.exams).filter(z => z.kind === e.kind);
     if (choice.skip && all.some(z => normQ(z.title) === normQ(e.title))) { dup++; return; }
-    let body = sanitize(asHtml(e.body), false); if (!stripHtml(body)) body = '';
+    let body = sanitize(asHtml(e.body), false); if (!hasBody(body)) body = '';
     added.exams.push(setSrc({ id: uid(), kind: e.kind, title: String(e.title).trim(), body, systemId: sid, tags: mapT(e.tags), rev: mapR(e.rev), order: all.length ? Math.max(...all.map(z => z.order)) + 1 : 0, createdAt: now, updatedAt: now }, mapS(e.exam)));
   });
 
@@ -2108,6 +2284,7 @@ const ACT = {
   'import-file': () => pickBackup(),
   'dash-down': () => { ST.dashSize = Math.max(11, (ST.dashSize || 17) - 1); saveST(); applyLook(); },
   'dash-up': () => { ST.dashSize = Math.min(22, (ST.dashSize || 17) + 1); saveST(); applyLook(); },
+  'print-item': el => { const it = findItem(el.dataset.id); if (it) printItem(it); },
   'scan-src': () => scanSrc(),
   'bulk-src': () => { const r = parseRoute(); bulkSrc(r.v === 'node' ? qasOf(r.id) : paperItems(r)); },
   'qa-tags': async el => {
