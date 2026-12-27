@@ -15,8 +15,8 @@ const K = { dev: 'fcpsbook.cloud.device', session: 'fcpsbook.cloud.session', own
 const CONTENT = {
   systems: ['name', 'emoji', 'color'],
   nodes: ['name', 'parentId', 'systemId'],
-  qas: ['q', 'a', 'nodeId', 'systemId'],
-  exams: ['title', 'body', 'kind', 'systemId']
+  qas: ['q', 'qh', 'a', 'nodeId', 'systemId'],
+  exams: ['title', 'th', 'body', 'kind', 'systemId']
 };
 
 const $ = (s, r = document) => r.querySelector(s);

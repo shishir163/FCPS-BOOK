@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.2';
+const APP_VERSION = 'Phase 4.5';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,6 +44,7 @@ const P = {
   alignJ: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   ul: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>',
   ol: '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14.5c0-1 2.5-1 2.5.3 0 1-2.5 2.2-2.5 3.2h2.7"/>',
+  table: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 15h18M9 5v14M15 5v14"/>',
   eraser: '<path d="m7 20-4-4 10-10 7 7-6 7z"/><path d="M9 20h11"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
@@ -84,7 +85,7 @@ const THEMES = [
 ];
 
 const SKEY = 'fcpsbook.settings.v1';
-const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {} };
+const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false };
 let ST = { ...DEF };
 try { ST = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 const saveST = () => { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} };
@@ -333,7 +334,7 @@ function sanitize(html, paste) {
 function walk(root, paste) {
   let out = '';
   root.childNodes.forEach(n => {
-    if (n.nodeType === 3) { out += esc(n.nodeValue.replace(/\u00a0/g, ' ')); return; }
+    if (n.nodeType === 3) { out += esc(n.nodeValue.replace(/\u200b/g, '').replace(/\u00a0/g, ' ')); return; }
     if (n.nodeType !== 1) return;
     const tag = n.tagName;
     if (SKIP_TAGS.has(tag) || (n.namespaceURI && n.namespaceURI.indexOf('svg') > -1)) return;
@@ -755,7 +756,7 @@ function qaCard(q, i, o = {}) {
       <span class="qa-n">${i + 1}</span>
       <div class="qa-title">
         ${o.path && n ? `<a class="qa-path" href="#/n/${n.id}/${q.id}">${esc(pathOf(n))}</a>` : ''}
-        <h3>${qHtml(q.q)}</h3>
+        ${titleBlock(q, 'h3')}
         ${pills ? `<div class="ptags">${pills}</div>` : ''}
       </div>
       <span class="qa-tools">
@@ -856,7 +857,7 @@ function entryCard(e, i, o = {}) {
   return `<article class="qa${closed ? ' closed' : ''}" id="qa-${e.id}" data-id="${e.id}" style="--c:${ek.color}">
     <header class="qa-head" data-act="toggle-qa" data-id="${e.id}">
       <span class="qa-n">${i + 1}</span>
-      <div class="qa-title">${path}<h3>${esc(e.title)}</h3>${pills ? `<div class="ptags">${pills}</div>` : ''}</div>
+      <div class="qa-title">${path}${titleBlock(e, 'h3')}${pills ? `<div class="ptags">${pills}</div>` : ''}</div>
       <span class="qa-tools">
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${e.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
         <button class="icon-btn" data-act="qa-tags" data-id="${e.id}" aria-label="Tags and revision" title="Tags and revision">${ic('tag', 17)}</button>
@@ -929,7 +930,7 @@ function viewCards(r) {
   return `<section class="fc">${head}${bar}
     <div class="fc-card" style="--c:${sys.color}">
       <div class="fc-path">${esc(pathOf(n))}</div>${pills ? `<div class="ptags" style="margin:0 0 6px">${pills}</div>` : ''}
-      <h2 class="fc-q">${qHtml(q.q)}</h2>
+      ${titleBlock(q, 'h2', 'fc-q')}
       ${FC.flip ? `<div class="fc-a rich">${q.a}</div>` : `<button class="btn primary big" data-act="fc-flip">Show answer</button>`}
     </div>
     ${FC.flip ? `<div class="fc-rate"><button class="btn danger big" data-act="fc-again">Again</button><button class="btn primary big" data-act="fc-know">Got it</button></div>` : ''}
@@ -1059,6 +1060,7 @@ function render(keepScroll) {
   const fid = r.v === 'node' ? r.qa : (r.v === 'exam' ? r.id : null);
   if (fid) { const el = $('#qa-' + fid); if (el) { el.classList.remove('closed'); collapsed.delete(fid); el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }
   if (flashId) { const el = $('#qa-' + flashId); if (el) { el.classList.add('flash'); if (!keepScroll) el.scrollIntoView({ block: 'nearest' }); } flashId = null; }
+  paint(main);
   renderTree();
 }
 function onRoute() {
@@ -1068,10 +1070,263 @@ function onRoute() {
   closeMenu(); render();
 }
 
+/* ============================== note formatting (colour, highlight, font, size) ============================== */
+/* The browser's own execCommand gives different results for these in Safari and Chrome, so the app does them itself:
+   each line is read as plain runs of text + their formatting, changed, and written back without nested leftovers. */
+const BLOCK_TAGS = /^(P|DIV|LI|H[1-6]|TD|TH|BLOCKQUOTE|UL|OL|TABLE|THEAD|TBODY|TFOOT|TR)$/;
+const isBlock = n => n.nodeType === 1 && BLOCK_TAGS.test(n.tagName);
+const STYLE_KEYS = ['color', 'bg', 'font', 'size'];
+function ownFmt(el) {
+  const f = {}, st = el.style || {}, t = el.tagName;
+  const w = st.fontWeight;
+  if (t === 'B' || t === 'STRONG' || w === 'bold' || w === 'bolder' || parseInt(w, 10) >= 600) f.b = true;
+  if (w === 'normal' || w === '400') f.b = false;
+  if (t === 'I' || t === 'EM' || st.fontStyle === 'italic') f.i = true;
+  const td = String(st.textDecorationLine || st.textDecoration || '');
+  if (t === 'U' || td.includes('underline')) f.u = true;
+  if (t === 'S' || t === 'STRIKE' || t === 'DEL' || td.includes('line-through')) f.s = true;
+  if (t === 'SUB') f.sub = true; if (t === 'SUP') f.sup = true; if (t === 'CODE') f.code = true;
+  const col = st.color || (t === 'FONT' ? el.getAttribute('color') : '');
+  if (col && parseColor(col)) f.color = col;
+  const bg = st.backgroundColor, pb = parseColor(bg);
+  if (pb && pb[3] > 0.05) f.bg = bg;
+  const ff = st.fontFamily || (t === 'FONT' ? el.getAttribute('face') : '');
+  if (ff) f.font = ff.replace(/["']/g, '').split(',')[0].trim();
+  if (/^\d+(\.\d+)?px$/.test(st.fontSize || '')) f.size = st.fontSize;
+  return f;
+}
+/* formatting of a text node: every inline parent up to its line, the nearest one winning */
+function fmtOf(node, stop) {
+  const chain = [];
+  for (let e = node.parentNode; e && e !== stop; e = e.parentNode) chain.push(e);
+  return chain.reverse().reduce((a, e) => Object.assign(a, ownFmt(e)), {});
+}
+const containerOf = (node, root) => { let e = node.parentNode; while (e !== root && !isBlock(e)) e = e.parentNode; return e; };
+function buildRuns(runs) {
+  const frag = document.createDocumentFragment();
+  let last = null, lastKey = null;
+  runs.forEach(r => {
+    if (r.br) { frag.appendChild(r.node); lastKey = null; return; }
+    const f = r.f, key = JSON.stringify([f.b, f.i, f.u, f.s, f.sub, f.sup, f.code, f.color, f.bg, f.font, f.size].map(x => x || 0));
+    if (key === lastKey) { last.appendChild(r.node); return; }
+    let inner = null, outer = null;
+    const wrap = el => { if (inner) inner.appendChild(el); else outer = el; inner = el; };
+    [['b', 'b'], ['i', 'i'], ['u', 'u'], ['s', 's'], ['sub', 'sub'], ['sup', 'sup'], ['code', 'code']].forEach(([k, t]) => { if (f[k]) wrap(document.createElement(t)); });
+    if (STYLE_KEYS.some(k => f[k])) {
+      const sp = document.createElement('span');
+      if (f.color) sp.style.color = f.color;
+      if (f.bg) sp.style.backgroundColor = f.bg;
+      if (f.font) sp.style.fontFamily = `"${f.font}"`;
+      if (f.size) sp.style.fontSize = f.size;
+      wrap(sp);
+    }
+    if (inner) { inner.appendChild(r.node); frag.appendChild(outer); last = inner; lastKey = key; }
+    else { frag.appendChild(r.node); lastKey = null; }
+  });
+  return frag;
+}
+/* rewrite the inline content of one line; change(node) may alter that text's formatting */
+function rewriteLine(box, change) {
+  const groups = []; let g = [];
+  Array.from(box.childNodes).forEach(n => { if (isBlock(n)) { if (g.length) groups.push(g); g = []; } else g.push(n); });
+  if (g.length) groups.push(g);
+  groups.forEach(nodes => {
+    const runs = [];
+    const read = n => {
+      if (n.nodeType === 3) { if (n.nodeValue) { const f = fmtOf(n, box); if (change) change(n, f); runs.push({ node: n, f }); } }
+      else if (n.nodeName === 'BR') runs.push({ br: true, node: n });
+      else if (n.nodeType === 1) Array.from(n.childNodes).forEach(read);
+    };
+    nodes.forEach(read);
+    const mark = document.createComment('');
+    box.insertBefore(mark, nodes[0]);
+    nodes.forEach(n => { if (n.parentNode === box) box.removeChild(n); });
+    box.replaceChild(buildRuns(runs), mark);
+  });
+}
+/* Browsers sometimes put colour or size on the whole line (<p style="...">). Saving used to throw that away. */
+function normaliseBlocks(root) {
+  root.querySelectorAll('p,div,li,h3,h4,h5,blockquote,td,th,ul,ol').forEach(el => {
+    const f = ownFmt(el), cell = el.tagName === 'TD' || el.tagName === 'TH';
+    if (cell) delete f.bg;   /* a box keeps its shading */
+    const keys = Object.keys(f);
+    if (!keys.length) return;
+    ['color', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration'].concat(cell ? [] : ['backgroundColor']).forEach(k => { el.style[k] = ''; });
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+    const lines = [el, ...el.querySelectorAll('*')].filter(isBlock);
+    lines.forEach(box => rewriteLine(box, (n, own) => keys.forEach(k => { if (own[k] === undefined) own[k] = f[k]; })));
+  });
+}
+/* text nodes covered by a range, split at both ends so only the chosen letters change */
+function textsIn(root, range) {
+  const all = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) if (range.intersectsNode(n)) all.push(n);
+  const { startContainer: sc, startOffset: so, endContainer: ec, endOffset: eo } = range;
+  return all.map(t => {
+    const a = t === sc ? so : 0, b = t === ec ? eo : t.length;
+    if (b <= a) return null;
+    if (b < t.length) t.splitText(b);
+    return a > 0 ? t.splitText(a) : t;
+  }).filter(Boolean);
+}
+function selectNodes(a, b) {
+  const r = document.createRange(); r.setStart(a, 0); r.setEnd(b, b.length);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+/* patch: { color | bg | font | size : value, or null to remove }, or 'clear' for all formatting */
+function formatSelection(root, patch) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !root.contains(sel.getRangeAt(0).commonAncestorContainer)) return false;
+  normaliseBlocks(root);
+  const range = sel.getRangeAt(0);
+  const empty = range.collapsed;   /* read now: the range changes while lines are rewritten */
+  let picked;
+  if (empty) {
+    if (patch === 'clear') return false;
+    /* nothing selected: what is typed next gets the new look */
+    const z = document.createTextNode('\u200B'); range.insertNode(z); picked = [z];
+  } else picked = textsIn(root, range);
+  if (!picked.length) return false;
+  const set = new Set(picked);
+  new Set(picked.map(t => containerOf(t, root))).forEach(box => rewriteLine(box, (n, f) => {
+    if (!set.has(n)) return;
+    if (patch === 'clear') Object.keys(f).forEach(k => delete f[k]);
+    else Object.keys(patch).forEach(k => { if (patch[k] == null) delete f[k]; else f[k] = patch[k]; });
+  }));
+  if (empty) { const r = document.createRange(); r.setStart(picked[0], 1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+  else selectNodes(picked[0], picked[picked.length - 1]);
+  return true;
+}
+/* shaded boxes (table cells) under the selection */
+function cellsIn(root, range) {
+  if (!range) return [];
+  const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode;
+  const one = start.closest && start.closest('td,th');
+  return Array.from(root.querySelectorAll('td,th')).filter(c => c === one || (!range.collapsed && range.intersectsNode(c)));
+}
+/* keep text readable: light text on a dark box or highlight, and no black text on a night theme (display only) */
+function paint(root) {
+  const night = (THEMES.find(t => t.id === ST.theme) || {}).night;
+  root.querySelectorAll('.on-dark,.lift').forEach(e => { e.classList.remove('on-dark', 'lift'); if (!e.getAttribute('class')) e.removeAttribute('class'); });
+  root.querySelectorAll('.rich [style], [style].rich').forEach(e => {
+    const bg = parseColor(e.style.backgroundColor), col = parseColor(e.style.color);
+    if (bg && bg[3] > 0.5 && lum(bg) < 120) e.classList.add('on-dark');
+    else if (night && col && lum(col) < 60 && !bg && !e.closest('[style*="background-color"]')) e.classList.add('lift');
+  });
+}
+function caretGet(root) {
+  const s = getSelection();
+  if (!s.rangeCount || !root.contains(s.getRangeAt(0).commonAncestorContainer)) return null;
+  const r = s.getRangeAt(0);
+  const at = (n, o) => { const x = document.createRange(); x.selectNodeContents(root); x.setEnd(n, o); return x.toString().length; };
+  return [at(r.startContainer, r.startOffset), at(r.endContainer, r.endOffset)];
+}
+function caretSet(root, pos) {
+  if (!pos) return;
+  const find = k => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, last = null;
+    while ((n = w.nextNode())) { if (k <= n.length) return [n, k]; k -= n.length; last = n; }
+    return last ? [last, last.length] : [root, 0];
+  };
+  const r = document.createRange(); r.setStart(...find(pos[0])); r.setEnd(...find(pos[1]));
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+/* ---------- tables ---------- */
+/* grid[row][column] = the cell covering that spot, so merged cells are handled properly */
+function tableGrid(t) {
+  const g = [];
+  Array.from(t.rows).forEach((tr, r) => {
+    g[r] = g[r] || []; let c = 0;
+    Array.from(tr.cells).forEach(cell => {
+      while (g[r][c]) c++;
+      for (let i = 0; i < cell.rowSpan && r + i < t.rows.length; i++) { g[r + i] = g[r + i] || []; for (let j = 0; j < cell.colSpan; j++) g[r + i][c + j] = cell; }
+      c += cell.colSpan;
+    });
+  });
+  return g;
+}
+const newCell = like => { const c = document.createElement(like && like.tagName === 'TH' ? 'th' : 'td'); c.innerHTML = '<br>'; return c; };
+function makeTable(rows, cols, head) {
+  const t = document.createElement('table'), b = t.appendChild(document.createElement('tbody'));
+  for (let r = 0; r < rows; r++) {
+    const tr = b.appendChild(document.createElement('tr'));
+    for (let c = 0; c < cols; c++) tr.appendChild(newCell(head && r === 0 ? { tagName: 'TH' } : null));
+  }
+  return t;
+}
+const cellAfter = (grid, tr, r, c) => Array.from(tr.cells).find(x => grid[r].indexOf(x) >= c) || null;
+/* op: rowAbove, rowBelow, colLeft, colRight, delRow, delCol. Returns the cell to put the cursor in (null: table gone). */
+function editTable(cell, op) {
+  const t = cell.closest('table'), g = tableGrid(t), rows = Array.from(t.rows), nR = rows.length, nC = Math.max(...g.map(x => x.length));
+  const r = cell.parentNode.rowIndex, c = g[r].indexOf(cell);
+  let target = cell;
+  if (op === 'rowAbove' || op === 'rowBelow') {
+    const at = op === 'rowAbove' ? r : r + cell.rowSpan, tr = document.createElement('tr'), seen = new Set();
+    target = null;
+    for (let j = 0; j < nC; j++) {
+      const up = at > 0 ? g[at - 1][j] : null, down = at < nR ? g[at][j] : null;
+      if (up && up === down) { if (!seen.has(up)) { up.rowSpan++; seen.add(up); } continue; }
+      const like = g[Math.min(r, nR - 1)][j], n = newCell(like && like.parentNode.rowIndex > 0 ? like : null);
+      tr.appendChild(n); if (j === c || !target) target = n;
+    }
+    if (at < nR) rows[at].parentNode.insertBefore(tr, rows[at]); else rows[nR - 1].parentNode.appendChild(tr);
+  } else if (op === 'colLeft' || op === 'colRight') {
+    const at = op === 'colLeft' ? c : c + cell.colSpan, seen = new Set();
+    rows.forEach((tr, i) => {
+      const left = at > 0 ? g[i][at - 1] : null, right = g[i][at];
+      if (left && left === right) { if (!seen.has(left)) { left.colSpan++; seen.add(left); } return; }
+      const n = newCell(left || right);
+      tr.insertBefore(n, cellAfter(g, tr, i, at)); if (i === r) target = n;
+    });
+  } else if (op === 'delRow') {
+    new Set(g[r]).forEach(x => {
+      if (x.rowSpan < 2) return;
+      const starts = x.parentNode.rowIndex === r, col = g[r].indexOf(x);
+      x.rowSpan--;
+      if (starts) rows[r + 1].insertBefore(x, cellAfter(g, rows[r + 1], r + 1, col + x.colSpan));
+    });
+    rows[r].remove();
+    if (!t.rows.length) { t.remove(); return null; }
+    const g2 = tableGrid(t), row = g2[Math.min(r, g2.length - 1)];
+    target = row[Math.min(c, row.length - 1)];
+  } else if (op === 'delCol') {
+    new Set(g.map(x => x[c]).filter(Boolean)).forEach(x => { if (x.colSpan > 1) x.colSpan--; else x.remove(); });
+    Array.from(t.rows).forEach(tr => { if (!tr.cells.length) tr.remove(); });
+    if (!t.rows.length) { t.remove(); return null; }
+    const g2 = tableGrid(t), row = g2[Math.min(r, g2.length - 1)];
+    target = row[Math.min(c, row.length - 1)];
+  }
+  return target;
+}
+function cursorIn(el) {
+  const r = document.createRange(); r.selectNodeContents(el); r.collapse(!el.textContent);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+/* ---------- formatted questions and titles ---------- */
+const plainOf = h => String(h || '').replace(/<br>(?=<\/(p|li|h3|h4|blockquote)>)/g, '').replace(/<(ul|ol)[^>]*>/g, '\n')
+  .replace(/<\/(p|li|h3|h4|blockquote|tr)>|<br>/g, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+const linesToHtml = t => t ? String(t).split('\n').map(l => `<p>${l ? esc(l) : '<br>'}</p>`).join('') : '';
+const squash = t => String(t || '').replace(/\s+/g, '');
+/* the saved formatting, only if it still matches the plain text */
+function richTitle(it) {
+  const h = it.kind ? it.th : it.qh, plain = it.kind ? it.title : it.q;
+  if (!h) return '';
+  const clean = sanitize(h, false);
+  return squash(plainOf(clean)) === squash(plain) ? clean : '';
+}
+const titleBlock = (it, tag, cls) => {
+  const r = richTitle(it);
+  return r ? `<div class="${cls ? cls + ' ' : ''}rich qtext">${r}</div>` : `<${tag}${cls ? ` class="${cls}"` : ''}>${it.kind ? esc(it.title) : qHtml(it.q)}</${tag}>`;
+};
+
 /* ============================== editor ============================== */
 const PAL_TEXT = ['#C62828', '#E65100', '#B8860B', '#2E7D32', '#00838F', '#1565C0', '#6A1B9A', '#AD1457', '#455A64', '#000000', '#FFFFFF'];
 const PAL_HL = ['#FFF176', '#FFCC80', '#A5D6A7', '#81D4FA', '#CE93D8', '#F48FB1', '#FFAB91', 'none'];
-const SIZES = [12, 14, 16, 18, 20, 22, 24, 28, 32, 40];
+const SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32];
+const PAL_BOX = ['#FFF4C2', '#FFE0E0', '#E0F2E0', '#DDEEFF', '#EFE3FA', '#EEF1F5', '#FFFFFF', 'none'];
 
 function openEditor(nodeId, qa, kind) {
   /* kind given: editing a Viva, OSPE or case entry (qa is then that entry). Otherwise a question. */
@@ -1092,99 +1347,226 @@ function openEditor(nodeId, qa, kind) {
         <button type="button" class="btn primary" data-e="save">${qa ? 'Save changes' : 'Save'}</button>
       </div>
     </div>
-    <div class="ed-q"><label for="edQ">${isEntry ? 'Title' : 'Question'}</label><textarea id="edQ" rows="2" placeholder="${isEntry ? 'Type a title' : 'Type the question'}"></textarea>
+    <div class="ed-q"><label>${isEntry ? 'Title' : 'Question'}</label><div id="edQ" class="rich qtext qedit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${isEntry ? 'Title' : 'Question'}" data-ph="${isEntry ? 'Type a title' : 'Type the question'}"></div>
       <div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and revision</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div></div>
     <div class="tb" role="toolbar" aria-label="Formatting">
-      <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
-      <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
+      <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option><option value="default">Default font</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
+      <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option><option value="default">Normal size</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
       <select data-sel="block" aria-label="Paragraph style"><option value="p">Normal</option><option value="h3">Heading</option><option value="h4">Subheading</option></select>
       <span class="sep"></span>
       ${tb('bold', '<b>B</b>', 'Bold (Ctrl/Cmd+B)')}${tb('italic', '<i>I</i>', 'Italic (Ctrl/Cmd+I)')}${tb('underline', '<u>U</u>', 'Underline (Ctrl/Cmd+U)')}${tb('strikeThrough', '<s>S</s>', 'Strikethrough')}
-      <button type="button" class="tbtn" data-pal="fore" title="Text colour" aria-label="Text colour"><span class="tcol"><b>A</b><span class="cbar" style="background:#C62828"></span></span></button>
-      <button type="button" class="tbtn" data-pal="back" title="Highlight" aria-label="Highlight"><span class="tcol"><b>H</b><span class="cbar" style="background:#FFF176"></span></span></button>
+      <span class="split"><button type="button" class="tbtn" data-apply="fore" title="Apply this text colour" aria-label="Apply this text colour"><span class="tcol"><b>A</b><span class="cbar" data-bar="fore" style="background:${esc(ST.lastFore || '#C62828')}"></span></span></button><button type="button" class="tbtn arrow" data-pal="fore" title="Choose text colour" aria-label="Choose text colour">${ic('down', 13)}</button></span>
+      <span class="split"><button type="button" class="tbtn" data-apply="back" title="Apply this highlight" aria-label="Apply this highlight"><span class="tcol"><b>H</b><span class="cbar" data-bar="back" style="background:${esc(ST.lastBack || '#FFF176')}"></span></span></button><button type="button" class="tbtn arrow" data-pal="back" title="Choose highlight colour" aria-label="Choose highlight colour">${ic('down', 13)}</button></span>
       <span class="sep"></span>
       ${tb('justifyLeft', ic('alignL', 17), 'Align left')}${tb('justifyCenter', ic('alignC', 17), 'Centre')}${tb('justifyRight', ic('alignR', 17), 'Align right')}${tb('justifyFull', ic('alignJ', 17), 'Justify')}
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
+      <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
       <span class="sep"></span>
       ${tb('removeFormat', ic('eraser', 17), 'Clear formatting')}${tb('undo', ic('undo', 17), 'Undo')}${tb('redo', ic('redo', 17), 'Redo')}
       <div class="pal" hidden></div>
+    </div>
+    <div class="tblbar" role="toolbar" aria-label="Table" hidden>
+      <span class="lbl">Table</span>
+      ${[['rowAbove', '+ Row above'], ['rowBelow', '+ Row below'], ['colLeft', '+ Column left'], ['colRight', '+ Column right'], ['delRow', '− Delete row'], ['delCol', '− Delete column'], ['select', 'Select table'], ['after', 'Write below'], ['delTable', 'Delete table']].map(([k, l]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}">${l}</button>`).join('')}
     </div>
     <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div></div>`;
   document.body.appendChild(d);
   const ed = $('#edA', d), eq = $('#edQ', d), pal = $('.pal', d);
   const edSys = isEntry ? $('#edSys', d) : null;
-  eq.value = qa ? (isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? (isEntry ? qa.body : qa.a) : '';
+  eq.innerHTML = qa ? richTitle(qa) || linesToHtml(isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? (isEntry ? qa.body : qa.a) : '';
   if (edSys) edSys.value = (qa && qa.systemId) || '';
   let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice();
-  const snap = () => eq.value + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + (edSys ? edSys.value : '');
+  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + (edSys ? edSys.value : '');
   const showPills = () => { $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev }) || '<span class="muted small">None yet</span>'; };
+  normaliseBlocks(ed); paint(ed); paint(eq.parentNode);
   let base = snap();
   showPills();
-  const fit = () => { eq.style.height = 'auto'; eq.style.height = Math.min(eq.scrollHeight + 2, 200) + 'px'; };
-  eq.addEventListener('input', fit);
+  /* own undo history (one for each box), because the colour and size tools do not go through the browser's */
+  let cur = ed;   /* the box the toolbar works on: the question or the answer */
+  const hists = new Map();
+  const resetHistory = () => [ed, eq].forEach(el => hists.set(el, { list: [{ h: el.innerHTML, c: null }], i: 0, at: 0 }));
+  resetHistory();
+  const record = (typing, el = cur) => {
+    const H = hists.get(el), h = el.innerHTML, c = caretGet(el);
+    if (h === H.list[H.i].h) return;
+    const now = Date.now(), join = typing && now - H.at < 700 && H.i > 0 && H.i === H.list.length - 1;
+    H.at = typing ? now : 0;
+    if (join) { H.list[H.i] = { h, c }; return; }
+    H.list = H.list.slice(Math.max(0, H.i - 100), H.i + 1); H.list.push({ h, c }); H.i = H.list.length - 1;
+  };
+  const travel = step => {
+    const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus(); caretSet(el, H.list[to].c);
+  };
+  [ed, eq].forEach(el => {
+    el.addEventListener('focus', () => { cur = el; });
+    el.addEventListener('input', () => record(true, el));
+    el.addEventListener('beforeinput', e => {
+      const H = hists.get(el);
+      if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); cur = el; travel(e.inputType === 'historyUndo' ? -1 : 1); }
+      else if (H.list[H.i].h === el.innerHTML) H.list[H.i].c = caretGet(el);
+    });
+    el.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if (!(e.metaKey || e.ctrlKey) || (k !== 'z' && k !== 'y')) return;
+      e.preventDefault(); cur = el; travel(k === 'y' || e.shiftKey ? 1 : -1);
+    });
+  });
 
   let saved = null;
-  const onSel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) saved = s.getRangeAt(0).cloneRange(); };
+  const tblbar = $('.tblbar', d);
+  const cellNow = () => {
+    if (!saved || !ed.contains(saved.startContainer)) return null;
+    const n = saved.startContainer, el = n.nodeType === 1 ? n : n.parentNode, c = el.closest('td,th');
+    if (c && ed.contains(c)) return c;
+    const k = el.childNodes[saved.startOffset];   /* the whole table is selected */
+    return k && k.nodeName === 'TABLE' ? k.querySelector('td,th') : null;
+  };
+  const tableBar = () => { tblbar.hidden = !cellNow(); };
+  const lineAfter = t => {
+    let p = t.nextElementSibling;
+    if (!p || p.tagName !== 'P') { p = document.createElement('p'); p.innerHTML = '<br>'; t.after(p); }
+    return p;
+  };
+  const tableAct = op => {
+    const cell = cellNow(); if (!cell) return;
+    const t = cell.closest('table');
+    if (op === 'select') { ed.focus(); const r = document.createRange(); r.selectNode(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); return; }
+    cur = ed;
+    withSel(() => {
+      if (op === 'after') return cursorIn(lineAfter(t));
+      if (op === 'delTable') { const p = lineAfter(t); t.remove(); return cursorIn(p); }
+      const next = editTable(cell, op);
+      if (next) cursorIn(next); else cursorIn(ed.querySelector('p') || ed);
+    });
+    tableBar();
+  };
+  const insertTable = (rows, cols, head) => {
+    withSel(() => {
+      const t = makeTable(rows, cols, head);
+      let top = getSelection().anchorNode;
+      if (top === ed) top = ed.childNodes[Math.max(0, getSelection().anchorOffset - 1)];
+      while (top && top.parentNode !== ed) top = top.parentNode;
+      if (!top) ed.appendChild(t);
+      else if (top.nodeName === 'P' && !top.textContent.trim()) top.replaceWith(t);
+      else ed.insertBefore(t, top.nextSibling);
+      lineAfter(t); cursorIn(t.rows[0].cells[0]);
+    });
+    pal.hidden = true; tableBar();
+  };
+  const showTableNew = btn => {
+    if (cur !== ed) return toast('Tables go in the answer. Tap inside the answer first.');
+    const opt = (n, on) => Array.from({ length: n }, (_, i) => `<option ${i + 1 === on ? 'selected' : ''}>${i + 1}</option>`).join('');
+    pal.innerHTML = `<div class="tnew"><label>Rows <select data-tr>${opt(20, 3)}</select></label><label>Columns <select data-tc>${opt(8, 3)}</select></label>
+      <label class="chk"><input type="checkbox" data-th checked> Heading row</label><button type="button" class="btn small primary" data-tgo>Insert table</button></div>`;
+    pal.dataset.kind = 'table'; pal.hidden = false;
+    pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
+  };
+  $('.tblbar', d).addEventListener('mousedown', e => e.preventDefault());
+  /* Tab moves to the next cell; Tab in the last cell adds a row */
+  ed.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    onSel();
+    const cell = cellNow(); if (!cell || e.target !== ed) return;
+    e.preventDefault();
+    const cells = Array.from(cell.closest('table').querySelectorAll('td,th')), i = cells.indexOf(cell) + (e.shiftKey ? -1 : 1);
+    if (cells[i]) cursorIn(cells[i]);
+    else if (i > 0) withSel(() => { const n = editTable(cell, 'rowBelow'); cursorIn(n.parentNode.cells[0]); });
+  });
+  const onSel = () => {
+    const s = getSelection(); if (!s.rangeCount) return;
+    const box = ed.contains(s.anchorNode) ? ed : eq.contains(s.anchorNode) ? eq : null; if (!box) return;
+    cur = box;
+    saved = s.getRangeAt(0).cloneRange();
+    /* show the size and font of the chosen text */
+    let n = saved.startContainer;
+    if (n.nodeType === 3 && !saved.collapsed && saved.startOffset === n.length) { const w = document.createTreeWalker(cur, NodeFilter.SHOW_TEXT); w.currentNode = n; n = w.nextNode() || n; }
+    const f = fmtOf(n.nodeType === 3 ? n : n.appendChild ? { parentNode: n } : n, cur);
+    tableBar();
+    const show = (kind, v) => { const el = $(`[data-sel="${kind}"]`, d); el.value = v; if (el.value !== v) el.selectedIndex = 0; };
+    show('size', f.size ? String(parseFloat(f.size)) : 'default'); show('font', f.font || 'default');
+  };
   document.addEventListener('selectionchange', onSel);
   const withSel = fn => {
-    ed.focus();
-    if (saved) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
+    cur.focus();
+    if (saved && cur.contains(saved.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
-    fn(); onSel();
+    record(false); fn(); paint(cur === ed ? ed : eq.parentNode); record(false); onSel();
   };
-  ed.addEventListener('focus', () => {
-    try { document.execCommand('styleWithCSS', false, true); document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
-    if (!ed.innerHTML.trim()) { /* start with a real paragraph so the first line behaves like the rest */
-      const clean = snap() === base;
-      ed.innerHTML = '<p><br></p>';
-      if (clean) base = snap();
-      const r = document.createRange(); r.setStart(ed.firstChild, 0); r.collapse(true);
-      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-    }
+  [ed, eq].forEach(el => {
+    el.addEventListener('focus', () => {
+      try { document.execCommand('styleWithCSS', false, true); document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
+      if (!el.innerHTML.trim()) { /* start with a real paragraph so the first line behaves like the rest */
+        const clean = snap() === base;
+        el.innerHTML = '<p><br></p>';
+        if (clean) base = snap();
+        const r = document.createRange(); r.setStart(el.firstChild, 0); r.collapse(true);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      }
+    });
+    el.addEventListener('paste', e => {
+      e.preventDefault();
+      const cd = e.clipboardData, html = cd.getData('text/html');
+      if (html) document.execCommand('insertHTML', false, sanitize(html, true));
+      else document.execCommand('insertHTML', false, cd.getData('text/plain').split(/\r?\n/).map(l => `<p>${l.trim() ? esc(l) : '<br>'}</p>`).join(''));
+    });
+    el.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
   });
 
-  ed.addEventListener('paste', e => {
-    e.preventDefault();
-    const cd = e.clipboardData, html = cd.getData('text/html');
-    if (html) document.execCommand('insertHTML', false, sanitize(html, true));
-    else document.execCommand('insertHTML', false, cd.getData('text/plain').split(/\r?\n/).map(l => `<p>${l.trim() ? esc(l) : '<br>'}</p>`).join(''));
-  });
-  ed.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
-
+  const swatch = (c, attr, none) => c === 'none'
+    ? `<button type="button" ${attr}="none" title="${none}" aria-label="${none}">✕</button>`
+    : `<button type="button" ${attr}="${c}" style="background:${c}" aria-label="${c}"></button>`;
   const showPal = (btn, kind) => {
-    const list = kind === 'fore' ? PAL_TEXT : PAL_HL;
-    pal.innerHTML = list.map(c => c === 'none'
-      ? `<button type="button" data-c="none" title="No highlight" aria-label="No highlight">✕</button>`
-      : `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('') +
+    const fore = kind === 'fore';
+    let h = (fore ? PAL_TEXT.concat('none') : PAL_HL).map(c => swatch(c, 'data-c', fore ? 'Default colour' : 'No highlight')).join('') +
       `<label title="Custom colour" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" data-custom value="#1565C0"></label>`;
-    pal.dataset.kind = kind; pal.hidden = false;
+    if (!fore && cellsIn(cur, saved).length) h += `<span class="pal-h">Box colour</span>` + PAL_BOX.map(c => swatch(c, 'data-box', 'No box colour')).join('');
+    pal.innerHTML = h; pal.dataset.kind = kind; pal.hidden = false;
     pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
   };
   const applyColor = (kind, c) => {
-    withSel(() => {
-      if (kind === 'fore') document.execCommand('foreColor', false, c);
-      else document.execCommand('hiliteColor', false, c === 'none' ? 'transparent' : c);
-    });
-    const bar = $(`[data-pal="${kind}"] .cbar`, d); if (bar && c !== 'none') bar.style.background = c;
+    withSel(() => formatSelection(cur, { [kind === 'fore' ? 'color' : 'bg']: c === 'none' ? null : c }));
+    if (c !== 'none') { ST[kind === 'fore' ? 'lastFore' : 'lastBack'] = c; saveST(); $(`[data-bar="${kind}"]`, d).style.background = c; }
+    pal.hidden = true;
+  };
+  const applyBox = c => {
+    withSel(() => cellsIn(cur, saved).forEach(x => { x.style.backgroundColor = c === 'none' ? '' : c; if (!x.getAttribute('style')) x.removeAttribute('style'); }));
     pal.hidden = true;
   };
   pal.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
-  pal.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) applyColor(pal.dataset.kind, b.dataset.c); });
+  pal.addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-c]'), x = e.target.closest('[data-box]');
+    if (b) applyColor(pal.dataset.kind, b.dataset.c); else if (x) applyBox(x.dataset.box);
+  });
   pal.addEventListener('change', e => { if (e.target.matches('[data-custom]')) applyColor(pal.dataset.kind, e.target.value); });
 
   $('.tb', d).addEventListener('mousedown', e => { if (!e.target.closest('select,input,label')) e.preventDefault(); });
+  pal.addEventListener('click', e => { if (e.target.closest('[data-tgo]')) insertTable(+$('[data-tr]', pal).value, +$('[data-tc]', pal).value, $('[data-th]', pal).checked); });
   d.addEventListener('click', e => {
-    if (!e.target.closest('.pal') && !e.target.closest('[data-pal]')) pal.hidden = true;
+    if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew]')) pal.hidden = true;
     const c = e.target.closest('[data-cmd]');
-    if (c) { withSel(() => document.execCommand(c.dataset.cmd, false, c.dataset.val || null)); return; }
+    if (c) {
+      const cmd = c.dataset.cmd;
+      if (cmd === 'undo' || cmd === 'redo') travel(cmd === 'undo' ? -1 : 1);
+      else if (cmd === 'removeFormat') withSel(() => { if (!formatSelection(cur, 'clear')) toast('Select the text first'); });
+      else withSel(() => document.execCommand(cmd, false, c.dataset.val || null));
+      return;
+    }
+    const ap = e.target.closest('[data-apply]');
+    if (ap) { const k = ap.dataset.apply; applyColor(k, k === 'fore' ? ST.lastFore || '#C62828' : ST.lastBack || '#FFF176'); return; }
+    const ta = e.target.closest('[data-t]');
+    if (ta) { tableAct(ta.dataset.t); return; }
+    const tn = e.target.closest('[data-tnew]');
+    if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); return; }
     const pb = e.target.closest('[data-pal]');
     if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else showPal(pb, pb.dataset.pal); return; }
     const a = e.target.closest('[data-e]');
     if (a) {
       if (a.dataset.e === 'cancel') tryClose();
       else if (a.dataset.e === 'tags') dlgTags({ tags: edTags, rev: edRev }).then(v => { if (v) { edTags = v.tags; edRev = v.rev; showPills(); } });
-      else if (a.dataset.e === 'tpl') { if (stripHtml(ed.innerHTML)) ed.insertAdjacentHTML('beforeend', CASE_TEMPLATES[kind]); else ed.innerHTML = CASE_TEMPLATES[kind]; }
+      else if (a.dataset.e === 'tpl') { record(false); if (stripHtml(ed.innerHTML)) ed.insertAdjacentHTML('beforeend', CASE_TEMPLATES[kind]); else ed.innerHTML = CASE_TEMPLATES[kind]; record(false); }
       else doSave(a.dataset.e === 'next');
     }
   });
@@ -1192,17 +1574,15 @@ function openEditor(nodeId, qa, kind) {
     const s = e.target.closest('[data-sel]'); if (!s || !s.value) return;
     const v = s.value, kind = s.dataset.sel;
     withSel(() => {
-      if (kind === 'font') document.execCommand('fontName', false, v);
-      else if (kind === 'block') document.execCommand('formatBlock', false, `<${v}>`);
-      else if (kind === 'size') {
-        document.execCommand('fontSize', false, '7');
-        $$('font[size="7"], span', ed).forEach(x => {
-          if (x.tagName === 'FONT') { x.removeAttribute('size'); x.style.fontSize = v + 'px'; }
-          else if (x.style && x.style.fontSize === 'xxx-large') x.style.fontSize = v + 'px';
-        });
+      if (kind === 'font') formatSelection(cur, { font: v === 'default' ? null : v });
+      else if (kind === 'size') formatSelection(cur, { size: v === 'default' ? null : v + 'px' });
+      else {
+        document.execCommand('formatBlock', false, `<${v}>`);
+        /* a heading takes the heading size, not an old size left on its letters */
+        const r = getSelection().rangeCount && getSelection().getRangeAt(0);
+        if (r && v !== 'p') $$('h3,h4', cur).filter(h => r.intersectsNode(h)).forEach(h => rewriteLine(h, (n, f) => { delete f.size; }));
       }
     });
-    if (kind !== 'block') s.selectedIndex = 0; 
   });
 
   const cleanup = () => { document.removeEventListener('selectionchange', onSel); d.close(); d.remove(); };
@@ -1214,33 +1594,40 @@ function openEditor(nodeId, qa, kind) {
   d.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(false); } });
 
   async function doSave(next) {
-    const qv = eq.value.trim();
+    normaliseBlocks(eq);
+    const titleHtml = sanitize(eq.innerHTML, false), qv = plainOf(titleHtml);
     if (!qv) { toast(isEntry ? 'Type a title first' : 'Type the question first'); eq.focus(); return; }
-    let a = sanitize(ed.innerHTML, false);
+    /* formatting is stored only when there is some */
+    const rich = /<(?!\/?p>|br>)/.test(titleHtml) ? titleHtml : '';
+    const setRich = (o, k) => { if (rich) o[k] = rich; else delete o[k]; return o; };
+    normaliseBlocks(ed);
+    let a = sanitize(ed.innerHTML, false).replace(/(<\/table>)(<p><br><\/p>)+$/, '$1');
     if (!stripHtml(a)) a = '';
     let rec = qa;
     try {
       if (isEntry) {
         const sid = edSys.value || null;
-        if (qa) { qa.title = qv; qa.body = a; qa.systemId = sid; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ exams: [qa] }); }
+        if (qa) { qa.title = qv; setRich(qa, 'th'); qa.body = a; qa.systemId = sid; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ exams: [qa] }); }
         else {
           const sibs = examsOf(kind);
           rec = { id: uid(), kind, title: qv, body: a, systemId: sid, tags: edTags.slice(), rev: edRev.slice(), order: sibs.length ? Math.max(...sibs.map(x => x.order)) + 1 : 0, createdAt: Date.now(), updatedAt: Date.now() };
+          setRich(rec, 'th');
           S.exams.push(rec); await save({ exams: [rec] });
         }
-      } else if (qa) { qa.q = qv; qa.a = a; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ qas: [qa] }); }
+      } else if (qa) { qa.q = qv; setRich(qa, 'qh'); qa.a = a; qa.tags = edTags.slice(); qa.rev = edRev.slice(); qa.updatedAt = Date.now(); await save({ qas: [qa] }); }
       else {
         const sibs = qasOf(nodeId);
         rec = { id: uid(), systemId: n.systemId, nodeId, q: qv, a, tags: edTags.slice(), rev: edRev.slice(), order: sibs.length ? Math.max(...sibs.map(x => x.order)) + 1 : 0, createdAt: Date.now(), updatedAt: Date.now() };
+        setRich(rec, 'qh');
         S.qas.push(rec); await save({ qas: [rec] });
       }
     } catch (e) { return; }
     reindex(); flashId = rec.id;
     if (next) {
-      eq.value = ''; ed.innerHTML = ''; edTags = []; edRev = []; showPills(); base = snap(); fit(); eq.focus(); render(true); toast('Saved. Ready for the next one.');
+      eq.innerHTML = ''; ed.innerHTML = ''; cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
-  d.showModal(); fit();
+  d.showModal();
   (qa ? ed : eq).focus();
 }
 
@@ -1373,8 +1760,8 @@ async function importBackup(data) {
   const systems = data.systems.filter(s => sysIds.has(s.id)).map(s => ({ id: s.id, name: String(s.name), emoji: s.emoji || '📚', color: SAFE_COLOR.test(s.color || '') ? s.color : COLORS[0], order: +s.order || 0, createdAt: s.createdAt || Date.now() }));
   const nodes = data.nodes.filter(n => n && n.id && n.name && sysIds.has(n.systemId)).map(n => ({ id: n.id, systemId: n.systemId, parentId: n.parentId || null, name: String(n.name), order: +n.order || 0, createdAt: n.createdAt || Date.now() }));
   const nodeIds = new Set(nodes.map(n => n.id));
-  const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
-  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && examById(x.kind)).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), body: sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
+  const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), ...(q.qh ? { qh: sanitize(q.qh, false) } : {}), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
+  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && examById(x.kind)).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
   const mode = await openDialog({
     title: 'Restore from backup', primary: 'Restore', wide: false,
     html: `<p>This file has ${plural(systems.length, 'system')}, ${plural(nodes.length, 'topic/subtopic')}, ${plural(qas.length, 'question')} and ${exams.length} exam ${exams.length === 1 ? 'entry' : 'entries'}.</p>
@@ -1422,7 +1809,7 @@ async function openSettings() {
     onOpen: d => {
       d.addEventListener('click', e => {
         const t = e.target.closest('.theme-btn');
-        if (t) { ST.theme = t.dataset.tid; saveST(); applyLook(); $$('.theme-btn', d).forEach(b => b.classList.toggle('on', b === t)); return; }
+        if (t) { ST.theme = t.dataset.tid; saveST(); applyLook(); paint($('#main')); $$('.theme-btn', d).forEach(b => b.classList.toggle('on', b === t)); return; }
         const f = e.target.closest('.font-btn');
         if (f) { ST[f.dataset.font] = f.dataset.id; saveST(); applyLook(); $$(`[data-font="${f.dataset.font}"]`, d).forEach(b => b.classList.toggle('on', b === f)); return; }
         if (e.target.closest('#bkExport')) exportBackup();
@@ -1549,7 +1936,15 @@ function wire() {
   $('#sidebar').addEventListener('change', e => { if (e.target.id === 'sideSort') setSort(e.target.value); });
   $('#sidebar').addEventListener('input', e => { if (e.target.id === 'sideFind') { sideFilter = e.target.value; renderTree(); } });
   $('#settingsBtn').addEventListener('click', openSettings);
-  $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('drawer'));
+  /* small screens: slide-in drawer. Laptop: hide or show the panel, and remember it */
+  const toggleSide = () => {
+    if (matchMedia('(max-width: 899px)').matches) { document.body.classList.toggle('drawer'); return; }
+    ST.sideOff = !ST.sideOff; saveST(); document.body.classList.toggle('side-off', ST.sideOff);
+  };
+  document.body.classList.toggle('side-off', !!ST.sideOff);
+  $('#menuBtn').title = 'Show or hide contents (⌘\\)'; $('#menuBtn').setAttribute('aria-label', 'Show or hide contents');
+  $('#menuBtn').addEventListener('click', toggleSide);
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === '\\' && !$('dialog[open]')) { e.preventDefault(); toggleSide(); } });
   $('#scrim').addEventListener('click', () => document.body.classList.remove('drawer'));
 
   let timer = null; const qi = $('#q');

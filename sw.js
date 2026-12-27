@@ -1,5 +1,5 @@
 /* FCPS Book service worker. Change VERSION each time you upload new files. */
-const VERSION = 'cloud-2';
+const VERSION = 'cloud-5';
 const CACHE = 'fcps-book-' + VERSION;
 const CORE = [
   './', 'index.html', 'app.js', 'styles.css', 'fonts.css', 'cloud.js', 'cloud.css', 'firebase-config.js', 'manifest.json',
@@ -40,7 +40,7 @@ const CORE = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('fcps-book-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

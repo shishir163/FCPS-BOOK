@@ -438,3 +438,42 @@ select.sel { height: 36px; border-radius: 10px; border: 1px solid var(--line); b
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- note tools (4.3) ---------- */
+.rich .on-dark { color: #FFFFFF !important; }
+.rich .lift { color: var(--ink) !important; }
+.pal { max-height: 60vh; overflow: auto; }
+.pal-h { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+
+/* ---------- tables and one-tap colour (4.4) ---------- */
+.tb .split { display: inline-flex; }
+.tb .tbtn.arrow { min-width: 20px; padding: 0 2px; color: var(--muted); }
+.tblbar { display: flex; gap: 6px; align-items: center; padding: 6px 14px; overflow-x: auto; flex: none; background: var(--surface2); border-bottom: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.tblbar .lbl { font-weight: 700; font-size: 13px; color: var(--muted); margin-right: 4px; }
+.tblbar .tact { height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; white-space: nowrap; flex: none; }
+.tblbar .tact.del { color: var(--danger); }
+.tnew { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; min-width: 200px; font-size: 14px; }
+.tnew label { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: auto; height: auto; border: 0; box-shadow: none; border-radius: 0; }
+.tnew label.chk { justify-content: flex-start; }
+.pal .tnew button { width: auto; height: 32px; border-radius: 10px; border: 0; box-shadow: none; }
+.pal .tnew label { width: auto; height: auto; border: 0; box-shadow: none; border-radius: 0; display: flex; }
+.editable table { display: table; width: 100%; }
+.editable td, .editable th { min-width: 40px; }
+
+/* ---------- formatted questions, hideable contents (4.5) ---------- */
+.rich.qtext { font-family: var(--font-ui); font-size: 17px; line-height: 1.45; font-weight: 400; }
+.rich.qtext > :first-child { font-weight: 700; }
+.rich.qtext p { margin: 0 0 .3em; }
+.rich.qtext p:last-child { margin-bottom: 0; }
+.fc-q.rich.qtext { font-size: 24px; margin: 6px 0 22px; }
+.qedit { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 12px; min-height: 52px; max-height: 170px; overflow: auto; outline: none; }
+.qedit:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.qedit:empty::before { content: attr(data-ph); color: var(--muted); }
+.menu-btn { display: inline-grid; }
+@media (min-width: 900px) {
+  body.side-off .shell { grid-template-columns: 1fr; grid-template-areas: "top" "main"; }
+  body.side-off .sidebar { display: none; }
+  body.side-off .brand { min-width: 0; }
+  body.side-off .main > section { max-width: 1200px; margin-inline: auto; }
+  body.side-off .qa-list, body.side-off .results { max-width: none; }
+}
