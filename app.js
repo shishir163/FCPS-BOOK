@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.5';
+const APP_VERSION = 'Phase 5.6';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,6 +24,7 @@ const P = {
   sliders: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="18" r="2.2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  qlink: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   tbox: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 10h8M12 10v5"/>',
   note: '<path d="M11 4H5v16h14v-6"/><path d="M17.5 3.5l3 3L12 15H9v-3z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
@@ -534,13 +535,15 @@ const hasBody = h => !!stripHtml(h) || /<img |class="tbox /.test(h || '');
 const BOX_SHAPES = [['sh-rect', 'Rectangle'], ['sh-round', 'Rounded'], ['sh-oval', 'Oval'], ['sh-circle', 'Circle'], ['sh-square', 'Square'], ['sh-semi', 'Semicircle']];
 const BOX_PLACES = ['pos-free', 'pos-l', 'pos-c', 'pos-r', 'pos-in'];   /* pos-in: where the writing was, nothing beside it */
 const BOX_LINES = ['bd-solid', 'bd-dash', 'bd-none'];
+const BOX_WIDTHS = ['bw-2', 'bw-1', 'bw-3', 'bw-4', 'bw-6', 'bw-8'];   /* the first is the usual one */
+const widthOptions = v => [1, 2, 3, 4, 6, 8].map(n => `<option value="${v}${n}">${n} px</option>`).join('');
 const pickClass = (el, list) => list.find(c => el.classList.contains(c)) || list[0];
 const boxNum = (el, k, min, max, def) => { const v = parseFloat(el.getAttribute('data-' + k)); return Math.round((isFinite(v) ? Math.min(max, Math.max(min, v)) : def) * 10) / 10; };
 function boxHtml(n, inner) {
   const st = n.style, css = [];
   [['backgroundColor', 'background-color'], ['borderColor', 'border-color']].forEach(([k, name]) => { const v = st[k]; if (v && SAFE_COLOR.test(v) && parseColor(v)) css.push(`${name}:${v}`); });
   if (!/<(p|ul|ol|table|h[34]|blockquote)[ >]/.test(inner)) inner = `<p>${inner || '<br>'}</p>`;
-  const cls = ['tbox', pickClass(n, BOX_SHAPES.map(x => x[0])), pickClass(n, BOX_PLACES), pickClass(n, BOX_LINES)].join(' ');
+  const cls = ['tbox', pickClass(n, BOX_SHAPES.map(x => x[0])), pickClass(n, BOX_PLACES), pickClass(n, BOX_LINES), pickClass(n, BOX_WIDTHS)].join(' ');
   return `<div class="${cls}" data-x="${boxNum(n, 'x', 0, 95, 0)}" data-y="${boxNum(n, 'y', 0, 20000, 0)}" data-w="${boxNum(n, 'w', 8, 100, 40)}" data-h="${boxNum(n, 'h', 30, 2000, 60)}"${n.hasAttribute('data-fix') ? ' data-fix="1"' : ''}${css.length ? ` style="${esc(css.join(';'))}"` : ''}>${inner}</div>`;
 }
 function placeBoxes(root) {
@@ -614,9 +617,11 @@ function walk(root, paste) {
       case 'B': case 'STRONG': case 'I': case 'EM': case 'U': case 'S': case 'STRIKE': case 'DEL':
         out += wrapInline(inner); return;
       case 'SPAN': case 'FONT': {
+        if (!paste && n.classList.contains('qlink') && linkIds(n.getAttribute('data-l'))) { out += wrapInline(`<span class="qlink" data-l="${linkIds(n.getAttribute('data-l'))}">${inner}</span>`); return; }
         if (!paste && n.classList.contains('ibox')) {
           const css = [`outline-style:${/^(solid|dashed|none)$/.test(st.outlineStyle) ? st.outlineStyle : 'solid'}`];
           [['outlineColor', 'outline-color'], ['backgroundColor', 'background-color']].forEach(([k, name]) => { const v = st[k]; if (v && SAFE_COLOR.test(v) && parseColor(v)) css.push(`${name}:${v}`); });
+          if (/^[1-8]px$/.test(st.outlineWidth)) css.push(`outline-width:${st.outlineWidth}`);
           out += wrapInline(`<span class="ibox" style="${esc(css.join(';'))}">${inner}</span>`); return;
         }
         const s = styleStr();
@@ -1415,7 +1420,7 @@ function onRoute() {
   if (parseRoute().v !== 'cards') FC = null;
   ensureExpanded(parseRoute()); markSeen(parseRoute());
   document.body.classList.remove('drawer');
-  closeMenu(); foldPaper(parseRoute()); render();
+  closeMenu(); foldPaper(parseRoute()); render(); linkRoute();
 }
 
 /* ============================== note formatting (colour, highlight, font, size) ============================== */
@@ -1441,12 +1446,15 @@ function ownFmt(el) {
   const ff = st.fontFamily || (t === 'FONT' ? el.getAttribute('face') : '');
   if (ff) f.font = ff.replace(/["']/g, '').split(',')[0].trim();
   if (/^\d+(\.\d+)?px$/.test(st.fontSize || '')) f.size = st.fontSize;
-  if (el.classList && el.classList.contains('ibox')) { f.frame = [st.outlineStyle || 'solid', st.outlineColor || '', st.backgroundColor || ''].join('|'); delete f.bg; }
+  if (el.classList && el.classList.contains('ibox')) { f.frame = [st.outlineStyle || 'solid', st.outlineColor || '', st.backgroundColor || '', st.outlineWidth || ''].join('|'); delete f.bg; }
+  if (el.classList && el.classList.contains('qlink')) f.link = el.getAttribute('data-l') || '';
   return f;
 }
+const linkIds = v => String(v || '').split(/\s+/).filter(x => /^[qen]:[\w-]+$/.test(x)).join(' ');
+function linkSpan(v) { const sp = document.createElement('span'); sp.className = 'qlink'; sp.setAttribute('data-l', v); return sp; }
 function frameSpan(frame) {
-  const [style, line, fill] = frame.split('|'), sp = document.createElement('span');
-  sp.className = 'ibox'; sp.style.outlineStyle = style; if (line) sp.style.outlineColor = line; if (fill) sp.style.backgroundColor = fill;
+  const [style, line, fill, width] = frame.split('|'), sp = document.createElement('span');
+  sp.className = 'ibox'; sp.style.outlineStyle = style; if (line) sp.style.outlineColor = line; if (fill) sp.style.backgroundColor = fill; if (width) sp.style.outlineWidth = width;
   return sp;
 }
 /* formatting of a text node: every inline parent up to its line, the nearest one winning */
@@ -1458,12 +1466,15 @@ function fmtOf(node, stop) {
 const containerOf = (node, root) => { let e = node.parentNode; while (e !== root && !isBlock(e)) e = e.parentNode; return e; };
 function buildRuns(runs) {
   const frag = document.createDocumentFragment();
-  if (runs.some(r => !r.br && r.f.frame)) {   /* words in one frame stay in one piece, however they are styled */
+  /* words in one link or one frame stay in one piece, however they are styled */
+  const key = ['link', 'frame'].find(k => runs.some(r => !r.br && r.f[k]));
+  if (key) {
+    const of = r => (!r.br && r.f[key]) || '';
     for (let i = 0, j; i < runs.length; i = j) {
-      const frame = !runs[i].br && runs[i].f.frame;
-      for (j = i + 1; j < runs.length && (!runs[j].br && runs[j].f.frame || false) === (frame || false); j++);
+      const v = of(runs[i]);
+      for (j = i + 1; j < runs.length && of(runs[j]) === v; j++);
       const part = runs.slice(i, j);
-      if (frame) { const sp = frameSpan(frame); part.forEach(r => { r.f = Object.assign({}, r.f); delete r.f.frame; }); sp.appendChild(buildRuns(part)); frag.appendChild(sp); }
+      if (v) { const sp = key === 'frame' ? frameSpan(v) : linkSpan(v); part.forEach(r => { r.f = Object.assign({}, r.f); delete r.f[key]; }); sp.appendChild(buildRuns(part)); frag.appendChild(sp); }
       else frag.appendChild(buildRuns(part));
     }
     return frag;
@@ -2041,6 +2052,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       ${tb('justifyLeft', ic('alignL', 17), 'Align left')}${tb('justifyCenter', ic('alignC', 17), 'Centre')}${tb('justifyRight', ic('alignR', 17), 'Align right')}${tb('justifyFull', ic('alignJ', 17), 'Justify')}
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
+      <button type="button" class="tbtn" data-lnk title="Link the selected words to a question or topic" aria-label="Link to a question">${ic('qlink', 17)}</button>
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
       <button type="button" class="tbtn" data-bnew title="Text box (select writing first to box it)" aria-label="Insert text box">${ic('tbox', 17)}</button>
       <button type="button" class="tbtn" data-fnew title="Insert figure" aria-label="Insert figure">${ic('image', 17)}</button><input type="file" accept="image/*" multiple hidden data-ffile>
@@ -2059,6 +2071,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Fill</span>${['#FFF3B0', '#D6F5D6', '#DCEBFF', '#FFE0E0', '#EEE0FA', '#FFE7CC', '#FFFFFF', '#263238', 'none'].map(c => `<button type="button" class="bsw" data-bfill="${c}" style="${c === 'none' ? '' : 'background:' + c}" aria-label="Fill ${c}">${c === 'none' ? '✕' : ''}</button>`).join('')}<input type="color" class="bsw" data-bfillc value="#FFF3B0" title="Any fill colour" aria-label="Any fill colour">
       <span class="lbl">Line</span><input type="color" class="bsw" data-bline value="#C9A227" title="Line colour" aria-label="Line colour">
       <select data-bls aria-label="Line style"><option value="bd-solid">Solid</option><option value="bd-dash">Dashed</option><option value="bd-none">No line</option></select>
+      <select data-bw aria-label="Line thickness" title="Line thickness">${widthOptions('bw-')}</select>
       <span class="lbl">Place</span>${[['pos-free', 'Free'], ['pos-l', 'Left'], ['pos-c', 'Centre'], ['pos-r', 'Right']].map(([k, l]) => `<button type="button" class="tact" data-bx="${k}">${l}</button>`).join('')}
       <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Place</button>
       ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['fit', 'Fit', 'Fit the box to its writing'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['unbox', 'Unbox', 'Remove the box, keep the writing'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
@@ -2068,8 +2081,13 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Fill</span>${['#FFF3B0', '#D6F5D6', '#DCEBFF', '#FFE0E0', '#EEE0FA', '#FFE7CC', 'none'].map(c => `<button type="button" class="bsw" data-ifill="${c}" style="${c === 'none' ? '' : 'background:' + c}" aria-label="Fill ${c}">${c === 'none' ? '✕' : ''}</button>`).join('')}<input type="color" class="bsw" data-ifillc value="#FFF3B0" title="Any fill colour" aria-label="Any fill colour">
       <span class="lbl">Line</span><input type="color" class="bsw" data-iline value="#C9A227" title="Line colour" aria-label="Line colour">
       <select data-ils aria-label="Line style"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="none">No line</option></select>
+      <select data-iw aria-label="Line thickness" title="Line thickness">${widthOptions('')}</select>
       <button type="button" class="tact" data-i="move" title="Turn it into a box that can be moved anywhere">Movable box</button>
       <button type="button" class="tact del" data-i="off" title="Remove the box, keep the writing">Remove box</button>
+    </div>
+    <div class="tblbar lnkbar" role="toolbar" aria-label="Link" hidden>
+      <span class="lbl">Link</span><span class="lnk-name"></span>
+      <button type="button" class="tact" data-l="show">Show</button><button type="button" class="tact" data-l="change">Change</button><button type="button" class="tact del" data-l="off">Remove link</button>
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
@@ -2112,7 +2130,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; showChip(null); paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; showChip(null); showLnk(null); paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -2197,6 +2215,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (boxui.parentNode !== rt.parentNode) rt.parentNode.appendChild(boxui);
     $('[data-bsh]', boxbar).value = pickClass(box, BOX_SHAPES.map(x => x[0]));
     $('[data-bls]', boxbar).value = pickClass(box, BOX_LINES);
+    $('[data-bw]', boxbar).value = pickClass(box, BOX_WIDTHS);
     $$('[data-bx^="pos-"]', boxbar).forEach(b => b.classList.toggle('on', b.dataset.bx === pickClass(box, BOX_PLACES)));
     const w = rt.parentNode.getBoundingClientRect(), r = box.getBoundingClientRect();
     Object.assign(boxui.style, { left: r.left - w.left + 'px', top: r.top - w.top + 'px', width: r.width + 'px', height: r.height + 'px' });
@@ -2283,6 +2302,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   const showChip = c => {
     chip = c; iboxbar.hidden = !c; if (!c) return;
     $('[data-ils]', iboxbar).value = c.style.outlineStyle || 'solid';
+    $('[data-iw]', iboxbar).value = String(parseInt(c.style.outlineWidth, 10) || 2);
   };
   /* does the selection stay inside lines, or take several whole lines? */
   const wholeLines = r => {
@@ -2306,6 +2326,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   iboxbar.addEventListener('change', e => {
     const t = e.target;
     if (t.matches('[data-ils]')) chipDo(c => { c.style.outlineStyle = t.value; });
+    else if (t.matches('[data-iw]')) chipDo(c => { c.style.outlineWidth = t.value + 'px'; });
     else if (t.matches('[data-ifillc]')) chipDo(c => { c.style.backgroundColor = t.value; });
     else if (t.matches('[data-iline]')) chipDo(c => { c.style.outlineColor = t.value; });
   });
@@ -2317,6 +2338,35 @@ function openEditor(nodeId, qa, kind, ctx) {
     withSel(() => formatSelection(cur, { frame: null }));
     showChip(null);
     if (act.dataset.i === 'move') boxText();
+  });
+  /* links from words to another question, exam entry or topic */
+  const lnkbar = $('.lnkbar', d);
+  let lnk = null;
+  const lnkAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), c = el && el.closest('.qlink'); return c && (ed.contains(c) || eq.contains(c)) ? c : null; };
+  const showLnk = c => {
+    lnk = c; lnkbar.hidden = !c; if (!c) return;
+    const list = linkTargets(c.getAttribute('data-l'));
+    $('.lnk-name', lnkbar).textContent = list.length ? list[0].title.slice(0, 60) + (list.length > 1 ? ` (+${list.length - 1})` : '') : 'Nothing found: it may have been deleted';
+  };
+  const linkWords = c => {   /* c: an existing link to change, or nothing for the selected words */
+    if (!c) {
+      if (!saved || saved.collapsed || !(ed.contains(saved.commonAncestorContainer) || eq.contains(saved.commonAncestorContainer)) || !saved.toString().trim()) return toast('Select the words first, then press the link button');
+      cur = rootOf(saved.startContainer);
+    }
+    pickLinks(c ? c.textContent : saved.toString(), c ? c.getAttribute('data-l') : '', qa && qa.id, ids => {
+      if (c) { if (!c.isConnected) return; cur = rootOf(c); const r = document.createRange(); r.selectNodeContents(c); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); }
+      withSel(() => formatSelection(cur, { link: ids || null }));
+      showLnk(saved ? lnkAt(saved.startContainer) : null);
+    });
+  };
+  lnkbar.addEventListener('mousedown', e => e.preventDefault());
+  lnkbar.addEventListener('click', e => {
+    const act = e.target.closest('[data-l]'); if (!act || !lnk || !lnk.isConnected) return;
+    if (act.dataset.l === 'show') return peekLinks(lnk.getAttribute('data-l'), null);
+    if (act.dataset.l === 'change') return linkWords(lnk);
+    cur = rootOf(lnk); const r = document.createRange(); r.selectNodeContents(lnk); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange();
+    withSel(() => formatSelection(cur, { link: null }));
+    showLnk(null);
   });
   const addBox = () => {
     rt = cur;
@@ -2373,6 +2423,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       if (cap && b.hasAttribute('data-fix') && boxNum(b, 'w', 8, 100, 40) > cap) setBox(b, { w: cap });
     });
     else if (t.matches('[data-bls]')) boxDo(b => swapClass(b, BOX_LINES, t.value));
+    else if (t.matches('[data-bw]')) boxDo(b => swapClass(b, BOX_WIDTHS, t.value));
     else if (t.matches('[data-bfillc]')) boxDo(b => { b.style.backgroundColor = t.value; });
     else if (t.matches('[data-bline]')) boxDo(b => { b.style.borderColor = t.value; });
   });
@@ -2735,6 +2786,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     tableBar();
     if (box !== boxAt(saved.startContainer) && box !== saved.startContainer) chooseBox(boxAt(saved.startContainer));
     showChip(chipAt(saved.startContainer));
+    showLnk(lnkAt(saved.startContainer));
     const show = (kind, v) => { const el = $(`[data-sel="${kind}"]`, d); el.value = v; if (el.value !== v) el.selectedIndex = 0; };
     show('size', f.size ? String(parseFloat(f.size)) : 'default'); show('font', f.font || 'default');
   };
@@ -2801,6 +2853,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew]')) pal.hidden = true;
     if (e.target.closest('[data-sym]')) return toggleSyms(symbox.hidden);
     if (e.target.closest('[data-bnew]')) return addBox();
+    if (e.target.closest('[data-lnk]')) return linkWords(saved && lnkAt(saved.startContainer));
     const bf = e.target.closest('[data-bfill]');
     if (bf) return boxDo(b => { b.style.backgroundColor = bf.dataset.bfill === 'none' ? '' : bf.dataset.bfill; });
     const bx = e.target.closest('[data-bx]');
@@ -3162,6 +3215,129 @@ async function openSettings() {
 }
 
 /* ============================== events ============================== */
+/* ============================== links between notes ============================== */
+function linkTarget(key) {
+  const [t, id] = key.split(':');
+  if (t === 'q') { const q = S.qas.find(x => x.id === id), n = q && IX.node.get(q.nodeId); return n ? { key, title: q.q, path: pathOf(n), body: q.a, pills: qaPills(q), hash: `#/n/${n.id}/${q.id}` } : null; }
+  if (t === 'e') { const e = S.exams.find(x => x.id === id), k = e && examById(e.kind), y = e && e.systemId && IX.sys.get(e.systemId); return k ? { key, title: e.title, path: [k.name, y && y.name].filter(Boolean).join(' › '), body: e.body, pills: qaPills(e), hash: `#/exam/${e.kind}/${e.id}` } : null; }
+  const n = IX.node.get(id); return n ? { key, title: n.name, path: pathOf(n), body: null, pills: '', hash: `#/n/${n.id}` } : null;
+}
+const linkTargets = v => linkIds(v).split(' ').filter(Boolean).map(linkTarget).filter(Boolean);
+
+/* choose what the words should lead to */
+function pickLinks(words, current, selfId, done) {
+  const chosen = new Set(linkIds(current).split(' ').filter(k => k && linkTarget(k)));
+  const all = [
+    ...S.qas.filter(q => q.id !== selfId).map(q => ({ key: 'q:' + q.id, name: q.q, more: qText(q).l })),
+    ...S.exams.filter(e => e.id !== selfId).map(e => ({ key: 'e:' + e.id, name: e.title, more: eText(e).l })),
+    ...S.nodes.map(n => ({ key: 'n:' + n.id, name: n.name, more: n.name.toLowerCase() }))
+  ];
+  const d = document.createElement('dialog'); d.className = 'dlg wide lnkdlg';
+  d.innerHTML = `<div class="dlg-in"><h2>Link to…</h2><input type="search" class="lnk-q" aria-label="Search questions and topics" placeholder="Search questions and topics">
+    <div class="lnk-list"></div><div class="dlg-foot"><button type="button" class="btn primary" data-ok>Link</button><button type="button" class="btn" data-no>Cancel</button></div></div>`;
+  document.body.appendChild(d);
+  const q = $('.lnk-q', d), list = $('.lnk-list', d);
+  const draw = () => {
+    const phrase = q.value.trim().toLowerCase(), terms = phrase.split(/\s+/).filter(Boolean);
+    /* the question's own words count for more than words somewhere in its answer */
+    const score = x => { const name = x.name.toLowerCase(); if (!terms.length) return 0; const hit = terms.filter(t => x.more.includes(t) || name.includes(t)).length; return hit ? (name.includes(phrase) ? 100 : 0) + (x.more.includes(phrase) ? 40 : 0) + (hit === terms.length ? 20 : 0) + terms.filter(t => name.includes(t)).length * 3 + hit : 0; };
+    const found = all.map(x => [x, score(x)]).filter(x => x[1] && !chosen.has(x[0].key)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(x => x[0]);
+    const row = key => { const t = linkTarget(key); if (!t) return ''; return `<label class="lnk-row"><input type="checkbox" value="${key}" ${chosen.has(key) ? 'checked' : ''}><span><span class="path">${key[0] === 'n' ? 'Topic · ' : ''}${esc(t.path)}</span><b>${esc(t.title)}</b>${t.pills ? `<span class="ptags">${t.pills}</span>` : ''}</span></label>`; };
+    list.innerHTML = [...chosen].map(row).join('') + found.map(x => row(x.key)).join('') || '<p class="muted">Nothing found. Try another word, or a topic name.</p>';
+  };
+  const close = () => { d.close(); d.remove(); };
+  q.value = String(words || '').replace(/\s+/g, ' ').replace(/^[\s,.;:()]+|[\s,.;:()]+$/g, '').slice(0, 80);
+  q.addEventListener('input', draw);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  list.addEventListener('change', e => { if (e.target.checked) chosen.add(e.target.value); else chosen.delete(e.target.value); });
+  d.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  d.addEventListener('click', e => {
+    if (e.target.closest('[data-no]')) close();
+    else if (e.target.closest('[data-ok]')) { if (!chosen.size && !current) return toast('Tick at least one question or topic'); close(); done([...chosen].join(' ')); }
+  });
+  draw(); d.showModal(); q.focus();
+}
+
+/* a small window on top of what is being read; from is the link that was pressed */
+function peekLinks(value, from) {
+  const list = linkTargets(value);
+  if (!list.length) return toast('The linked question is not here any more');
+  const editing = !!$('dialog.editor:not(.side)[open]');
+  $$('dialog.peek').forEach(x => x.remove());
+  const d = document.createElement('dialog'); d.className = 'dlg wide peek';
+  d.innerHTML = `<div class="dlg-in">${list.map((t, i) => `<section class="peek-item">
+      <div class="path">${esc(t.path)}</div><h3>${esc(t.title)}</h3>${t.pills ? `<div class="ptags">${t.pills}</div>` : ''}
+      ${t.body === null ? '<p class="muted">A topic. Open it to see its questions.</p>' : list.length > 1 ? `<details><summary>Show answer</summary><div class="rich">${t.body}</div></details>` : `<div class="rich">${t.body || '<p class="ph">No answer written yet.</p>'}</div>`}
+      ${editing ? '' : `<button type="button" class="btn small" data-open="${i}">Open in full</button>`}
+    </section>`).join('')}<div class="dlg-foot"><button type="button" class="btn primary" data-x>Close</button></div></div>`;
+  document.body.appendChild(d);
+  const close = () => { d.close(); d.remove(); };
+  d.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  d.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]');
+    if (o) { const t = list[+o.dataset.open]; close(); return openLinked(t, d.from); }
+    if (e.target.closest('[data-x]') || e.target === d) close();
+  });
+  d.addEventListener('toggle', () => paint(d), true);
+  d.from = from;
+  d.showModal(); paint(d); $('.dlg-in', d).scrollTop = 0;
+}
+
+/* where the reader was, so that "Back" returns to the very same line */
+let trail = [], goingBack = null;
+function placeNow(link) {
+  const main = $('#main'), links = $$('.qlink', main), at = link ? links.indexOf(link) : -1;
+  return { hash: location.hash || '#/', top: main.scrollTop, winTop: window.scrollY, at, y: at > -1 ? link.getBoundingClientRect().top : 0, closed: [...collapsed], cards: FC ? Object.assign({}, FC, { queue: FC.queue.slice() }) : null };
+}
+function openLinked(t, place) {
+  trail.push(place || placeNow(null));
+  if (trail.length > 20) trail.shift();
+  if (location.hash === t.hash) render(); else location.hash = t.hash;
+  showBack();
+}
+function restorePlace(p) {
+  collapsed.clear(); p.closed.forEach(x => collapsed.add(x));
+  if (p.cards) FC = p.cards;
+  render(true);
+  const main = $('#main'), put = () => {
+    main.scrollTop = p.top; window.scrollTo(0, p.winTop);
+    const link = p.at > -1 && $$('.qlink', main)[p.at];
+    if (link) main.scrollTop += link.getBoundingClientRect().top - p.y;
+  };
+  put(); requestAnimationFrame(put);
+}
+function goBack() {
+  const p = trail.pop(); if (!p) return;
+  if ((location.hash || '#/') === p.hash) restorePlace(p); else { goingBack = p; location.hash = p.hash; }
+  showBack();
+}
+function showBack() {
+  let bar = $('#backBar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'backBar';
+    bar.innerHTML = '<button type="button" class="btn primary" data-back>← Back to where I was</button><button type="button" class="btn" data-drop aria-label="Stay here" title="Stay here">✕</button>';
+    bar.addEventListener('click', e => { if (e.target.closest('[data-back]')) goBack(); else if (e.target.closest('[data-drop]')) { trail = []; showBack(); } });
+    document.body.appendChild(bar);
+  }
+  bar.hidden = !trail.length;
+}
+/* called after every change of page, so the browser's own Back button returns to the same line too */
+function linkRoute() {
+  const here = location.hash || '#/';
+  if (goingBack) { const p = goingBack; goingBack = null; if (p.hash === here) restorePlace(p); }
+  else if (trail.length && trail[trail.length - 1].hash === here) restorePlace(trail.pop());
+  if ($('#backBar')) showBack();
+}
+/* pressing a linked word while reading */
+document.addEventListener('click', e => {
+  const link = e.target.closest && e.target.closest('.qlink');
+  if (!link || link.closest('[contenteditable="true"]') || link.closest('#printArea, dialog.printer')) return;
+  e.preventDefault(); e.stopPropagation();
+  if (String(getSelection()).trim()) return;
+  const inPeek = link.closest('dialog.peek');
+  peekLinks(link.getAttribute('data-l'), inPeek ? inPeek.from : $('#main').contains(link) ? placeNow(link) : null);
+}, true);
+
 const ACT = {
   'note-new': () => { if (noteEd) noteEd.close(); openNote(null); },
   'note-open': el => openNote(el.dataset.id),

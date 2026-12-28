@@ -727,3 +727,27 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 
 /* ---------- a box round words, inside the line (5.5): drawn outside the letters, so nothing shifts ---------- */
 .rich span.ibox { outline-width: 2px; outline-offset: 0; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* ---------- border thickness (5.6) ---------- */
+.has-tbox > .tbox.bw-1 { border-width: 1px; }
+.has-tbox > .tbox.bw-3 { border-width: 3px; }
+.has-tbox > .tbox.bw-4 { border-width: 4px; }
+.has-tbox > .tbox.bw-6 { border-width: 6px; }
+.has-tbox > .tbox.bw-8 { border-width: 8px; }
+
+/* ---------- links between notes (5.6) ---------- */
+.rich .qlink { text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--accent); cursor: pointer; }
+.rich .qlink::after { content: '↗'; font-size: .7em; vertical-align: super; line-height: 0; color: var(--accent); margin-left: 1px; }
+.lnk-q { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+.lnk-list { margin-top: 10px; max-height: 48vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.lnk-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.lnk-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lnk-row .path, .peek .path { font-size: 12px; color: var(--muted); }
+.peek-item + .peek-item { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.peek-item h3 { margin: 2px 0 8px; font-size: 18px; }
+.peek-item > button { margin-top: 10px; }
+.peek summary { cursor: pointer; color: var(--accent); font-weight: 700; margin: 4px 0 8px; }
+.lnk-name { font-size: 12px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#backBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 150; display: flex; gap: 6px; white-space: nowrap; box-shadow: 0 8px 26px rgba(0,0,0,.3); border-radius: 12px; }
+#backBar[hidden] { display: none; }
+@media print { #backBar { display: none !important; } .rich .qlink { text-decoration: none; } .rich .qlink::after { content: none; } }
