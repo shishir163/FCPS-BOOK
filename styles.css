@@ -700,3 +700,6 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .has-tbox > .tbox.pos-free p, .has-tbox > .tbox.pos-free li { cursor: text; }
 .editable.dragging, .editable.dragging * { cursor: move !important; user-select: none; -webkit-user-select: none; }
 .editable.placing, .editable.placing * { cursor: crosshair !important; }
+.has-tbox > .tbox.pos-in { clear: both; margin: .4em 0 .5em; }
+.editable.has-tbox > .tbox { cursor: move; }
+.editable.has-tbox > .tbox p, .editable.has-tbox > .tbox li { cursor: text; }

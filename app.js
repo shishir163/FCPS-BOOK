@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.1.1';
+const APP_VERSION = 'Phase 5.2';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -532,7 +532,7 @@ const hasBody = h => !!stripHtml(h) || /<img |class="tbox /.test(h || '');
 /* text boxes: <div class="tbox shape place [line]" data-x data-y data-w data-h>. x and w are % of the width, y and h are px.
    Where the box sits on screen is worked out by paint(), so only these numbers and the two colours are saved. */
 const BOX_SHAPES = [['sh-rect', 'Rectangle'], ['sh-round', 'Rounded'], ['sh-oval', 'Oval'], ['sh-circle', 'Circle'], ['sh-square', 'Square'], ['sh-semi', 'Semicircle']];
-const BOX_PLACES = ['pos-free', 'pos-l', 'pos-c', 'pos-r'];
+const BOX_PLACES = ['pos-free', 'pos-l', 'pos-c', 'pos-r', 'pos-in'];   /* pos-in: where the writing was, nothing beside it */
 const BOX_LINES = ['bd-solid', 'bd-dash', 'bd-none'];
 const pickClass = (el, list) => list.find(c => el.classList.contains(c)) || list[0];
 const boxNum = (el, k, min, max, def) => { const v = parseFloat(el.getAttribute('data-' + k)); return Math.round((isFinite(v) ? Math.min(max, Math.max(min, v)) : def) * 10) / 10; };
@@ -2017,7 +2017,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
-      <button type="button" class="tbtn" data-bnew title="Text box" aria-label="Insert text box">${ic('tbox', 17)}</button>
+      <button type="button" class="tbtn" data-bnew title="Text box (select writing first to box it)" aria-label="Insert text box">${ic('tbox', 17)}</button>
       <button type="button" class="tbtn" data-fnew title="Insert figure" aria-label="Insert figure">${ic('image', 17)}</button><input type="file" accept="image/*" multiple hidden data-ffile>
       <button type="button" class="tbtn sym-btn" data-sym title="Symbols and emoji" aria-label="Symbols and emoji">😊</button>
       <span class="sep"></span>
@@ -2035,8 +2035,8 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Line</span><input type="color" class="bsw" data-bline value="#C9A227" title="Line colour" aria-label="Line colour">
       <select data-bls aria-label="Line style"><option value="bd-solid">Solid</option><option value="bd-dash">Dashed</option><option value="bd-none">No line</option></select>
       <span class="lbl">Place</span>${[['pos-free', 'Free'], ['pos-l', 'Left'], ['pos-c', 'Centre'], ['pos-r', 'Right']].map(([k, l]) => `<button type="button" class="tact" data-bx="${k}">${l}</button>`).join('')}
-      <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Click to place</button>
-      ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
+      <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Place</button>
+      ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['unbox', 'Unbox', 'Remove the box, keep the writing'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
@@ -2183,7 +2183,71 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (y === null) y = ed.textContent.trim() ? Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt) : 0;
     return { x: Math.min(100 - w, Math.max(0, (x || 0) * 100 / c.w)), y: Math.max(0, y), w, block: block === ed ? null : block };
   };
+  /* writing that is selected goes into a box, standing where the writing was */
+  const boxText = () => {
+    const r = saved.cloneRange(), topOfEd = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
+    if (r.startContainer === ed) { const n = ed.childNodes[r.startOffset]; if (n) r.setStart(n, 0); }
+    if (r.endContainer === ed) { const n = ed.childNodes[r.endOffset - 1]; if (n) r.setEnd(n, n.nodeType === 3 ? n.length : n.childNodes.length); }
+    if (boxAt(r.startContainer) || boxAt(r.endContainer)) return toast('This writing is already in a box');
+    const near = (n, q) => { const el = n.nodeType === 1 ? n : n.parentNode, c = el.closest(q); return c && ed.contains(c) ? c : null; };
+    const c1 = near(r.startContainer, 'td,th'), c2 = near(r.endContainer, 'td,th');
+    if (c1 && c1 === c2) return toast('For a table, select the whole table first');
+    const t1 = near(r.startContainer, 'table'), t2 = near(r.endContainer, 'table');
+    if (t1) r.setStartBefore(t1); if (t2) r.setEndAfter(t2);
+    const first = r.startContainer === ed ? ed.childNodes[r.startOffset] : topOfEd(r.startContainer);
+    const last = r.endContainer === ed ? ed.childNodes[r.endOffset - 1] : topOfEd(r.endContainer);
+    if (!first || !last) return;
+    /* a part of the page, still wrapped in its line, list and colour */
+    const piece = (a, ao, z, zo) => {
+      const x = document.createRange(); x.setStart(a, ao); x.setEnd(z, zo);
+      let f = x.cloneContents();
+      for (let n = x.commonAncestorContainer; n !== ed; n = n.parentNode) if (n.nodeType === 1) { const w = n.cloneNode(false); w.appendChild(f); f = document.createDocumentFragment(); f.appendChild(w); }
+      const hold = document.createElement('div'); hold.appendChild(f);
+      Array.from(hold.querySelectorAll('p,li,ul,ol,h3,h4,blockquote,span,b,i,u,s')).reverse().forEach(el => { if (!el.textContent && !el.querySelector('img,br,table')) el.remove(); });
+      return hold;
+    };
+    const full = h => !!h.textContent.trim() || !!h.querySelector('img,table,.tbox');
+    const i = Array.prototype.indexOf.call(ed.childNodes, first), j = Array.prototype.indexOf.call(ed.childNodes, last) + 1;
+    const head = piece(ed, i, r.startContainer, r.startOffset), mid = piece(r.startContainer, r.startOffset, r.endContainer, r.endOffset), tail = piece(r.endContainer, r.endOffset, ed, j);
+    if (!full(mid)) return toast('Select some writing first');
+    let b;
+    withSel(() => {
+      b = document.createElement('div'); b.className = 'tbox sh-round pos-in bd-solid';
+      [['x', 0], ['y', 0], ['w', 100], ['h', 30]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      b.style.backgroundColor = '#FFF3B0'; b.style.borderColor = '#C9A227';
+      const others = Array.from(mid.querySelectorAll('.tbox'));   /* a box cannot go inside a box */
+      others.forEach(o => o.remove());
+      let line = null;
+      Array.from(mid.childNodes).forEach(n => {
+        if (isBlock(n)) { line = null; b.appendChild(n); return; }
+        if (!line) { if (!n.textContent.trim() && n.nodeName !== 'IMG') return; line = document.createElement('p'); b.appendChild(line); }
+        line.appendChild(n);
+      });
+      const old = Array.from(ed.childNodes).slice(i, j), at = old[old.length - 1].nextSibling;
+      old.forEach(n => n.remove());
+      [...(full(head) ? head.childNodes : []), b, ...others, ...(full(tail) ? tail.childNodes : [])].forEach(n => ed.insertBefore(n, at));
+      if (!b.nextElementSibling) { const p = document.createElement('p'); p.innerHTML = '<br>'; ed.appendChild(p); }
+      paint(ed.parentNode);
+      /* as wide as its longest line, so it can be carried elsewhere easily */
+      if (!b.querySelector('table,img')) {
+        const x = document.createRange(), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), rs = [];
+        let t; while ((t = w.nextNode())) { x.selectNodeContents(t); rs.push(...x.getClientRects()); }
+        if (rs.length) setBox(b, { w: Math.min(100, Math.max(25, (Math.max(...rs.map(q => q.right)) - b.getBoundingClientRect().left + 30) * 100 / contentBox().w)) });
+      }
+      cursorIn(b.querySelector('p,li,td') || b);
+    });
+    box = held = b; showBox();   /* can be dragged off straight away */
+  };
+  /* take the box away and leave its writing */
+  const unbox = b => {
+    const free = pickClass(b, BOX_PLACES) === 'pos-free' && isFree(b), top = b.getBoundingClientRect().top;
+    const before = free ? Array.from(ed.children).find(k => k !== b && !k.classList.contains('tbox') && k.getBoundingClientRect().top >= top) || null : b.nextSibling;
+    const kids = Array.from(b.childNodes);
+    b.remove();
+    kids.forEach(n => ed.insertBefore(n, before));
+  };
   const addBox = () => {
+    if (cur === ed && saved && !saved.collapsed && ed.contains(saved.commonAncestorContainer) && (saved.toString().trim() || saved.cloneContents().querySelector('img'))) return boxText();
     if (cur !== ed) { cur = ed; saved = null; }
     const at = spotForNew();
     let b;
@@ -2228,6 +2292,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       else if (op === 'down' && b.nextElementSibling) b.nextElementSibling.after(b);
     } else if (op === 'copy') { const n = b.cloneNode(true); b.after(n); setBox(n, { y: boxNum(b, 'y', 0, 20000, 0) + 24, x: Math.min(100 - w, boxNum(b, 'x', 0, 95, 0) + 4) }); box = n; }
     else if (op === 'write') { if (pickClass(b, BOX_PLACES) === 'pos-free') { let p = ed.querySelector(':scope > p:last-of-type'); if (!p) { p = document.createElement('p'); p.innerHTML = '<br>'; ed.prepend(p); } ed.focus(); cursorIn(p); } else { ed.focus(); cursorIn(lineAfter(b)); } box = null; }
+    else if (op === 'unbox') { const first = b.firstElementChild; unbox(b); box = held = null; if (first && ed.contains(first)) { ed.focus(); cursorIn(first); saved = getSelection().getRangeAt(0).cloneRange(); } }
     else if (op === 'del') { b.remove(); box = null; if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>'; }
   });
   boxbar.addEventListener('mousedown', e => { if (!e.target.closest('input,select')) e.preventDefault(); });
@@ -2291,7 +2356,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     const s = getSelection(), typing = held !== b && s.rangeCount && b.contains(s.anchorNode) && (b.textContent.trim() || b.querySelector('img,table'));
     chooseBox(b); cur = ed;
     /* while the words of a box are being typed or selected, only its edge and the Move tab drag it */
-    if (e.pointerType === 'touch' || !isFree(b) || (typing && e.target !== b)) return;
+    if (e.pointerType === 'touch' || ed.parentNode.clientWidth <= 480 || (typing && e.target !== b)) return;
     const x = e.clientX, y = e.clientY;
     dragBox(e, b, 'move', rect, () => { held = null; caretAt(x, y, b); });
   });
