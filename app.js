@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.4.1';
+const APP_VERSION = 'Phase 5.5';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -614,6 +614,11 @@ function walk(root, paste) {
       case 'B': case 'STRONG': case 'I': case 'EM': case 'U': case 'S': case 'STRIKE': case 'DEL':
         out += wrapInline(inner); return;
       case 'SPAN': case 'FONT': {
+        if (!paste && n.classList.contains('ibox')) {
+          const css = [`outline-style:${/^(solid|dashed|none)$/.test(st.outlineStyle) ? st.outlineStyle : 'solid'}`];
+          [['outlineColor', 'outline-color'], ['backgroundColor', 'background-color']].forEach(([k, name]) => { const v = st[k]; if (v && SAFE_COLOR.test(v) && parseColor(v)) css.push(`${name}:${v}`); });
+          out += wrapInline(`<span class="ibox" style="${esc(css.join(';'))}">${inner}</span>`); return;
+        }
         const s = styleStr();
         out += wrapInline(s ? `<span style="${esc(s)}">${inner}</span>` : inner); return;
       }
@@ -1436,7 +1441,13 @@ function ownFmt(el) {
   const ff = st.fontFamily || (t === 'FONT' ? el.getAttribute('face') : '');
   if (ff) f.font = ff.replace(/["']/g, '').split(',')[0].trim();
   if (/^\d+(\.\d+)?px$/.test(st.fontSize || '')) f.size = st.fontSize;
+  if (el.classList && el.classList.contains('ibox')) { f.frame = [st.outlineStyle || 'solid', st.outlineColor || '', st.backgroundColor || ''].join('|'); delete f.bg; }
   return f;
+}
+function frameSpan(frame) {
+  const [style, line, fill] = frame.split('|'), sp = document.createElement('span');
+  sp.className = 'ibox'; sp.style.outlineStyle = style; if (line) sp.style.outlineColor = line; if (fill) sp.style.backgroundColor = fill;
+  return sp;
 }
 /* formatting of a text node: every inline parent up to its line, the nearest one winning */
 function fmtOf(node, stop) {
@@ -1447,6 +1458,16 @@ function fmtOf(node, stop) {
 const containerOf = (node, root) => { let e = node.parentNode; while (e !== root && !isBlock(e)) e = e.parentNode; return e; };
 function buildRuns(runs) {
   const frag = document.createDocumentFragment();
+  if (runs.some(r => !r.br && r.f.frame)) {   /* words in one frame stay in one piece, however they are styled */
+    for (let i = 0, j; i < runs.length; i = j) {
+      const frame = !runs[i].br && runs[i].f.frame;
+      for (j = i + 1; j < runs.length && (!runs[j].br && runs[j].f.frame || false) === (frame || false); j++);
+      const part = runs.slice(i, j);
+      if (frame) { const sp = frameSpan(frame); part.forEach(r => { r.f = Object.assign({}, r.f); delete r.f.frame; }); sp.appendChild(buildRuns(part)); frag.appendChild(sp); }
+      else frag.appendChild(buildRuns(part));
+    }
+    return frag;
+  }
   let last = null, lastKey = null;
   runs.forEach(r => {
     if (r.br) { frag.appendChild(r.node); lastKey = null; return; }
@@ -1534,6 +1555,7 @@ function formatSelection(root, patch) {
   new Set(picked.map(t => containerOf(t, root))).forEach(box => rewriteLine(box, (n, f) => {
     if (!set.has(n)) return;
     if (patch === 'clear') Object.keys(f).forEach(k => delete f[k]);
+    else if (typeof patch === 'function') patch(f);
     else Object.keys(patch).forEach(k => { if (patch[k] == null) delete f[k]; else f[k] = patch[k]; });
   }));
   if (empty) { const r = document.createRange(); r.setStart(picked[0], 1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
@@ -2041,6 +2063,14 @@ function openEditor(nodeId, qa, kind, ctx) {
       <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Place</button>
       ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['fit', 'Fit', 'Fit the box to its writing'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['unbox', 'Unbox', 'Remove the box, keep the writing'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
+    <div class="tblbar boxbar iboxbar" role="toolbar" aria-label="Box round words" hidden>
+      <span class="lbl">Word box</span>
+      <span class="lbl">Fill</span>${['#FFF3B0', '#D6F5D6', '#DCEBFF', '#FFE0E0', '#EEE0FA', '#FFE7CC', 'none'].map(c => `<button type="button" class="bsw" data-ifill="${c}" style="${c === 'none' ? '' : 'background:' + c}" aria-label="Fill ${c}">${c === 'none' ? '✕' : ''}</button>`).join('')}<input type="color" class="bsw" data-ifillc value="#FFF3B0" title="Any fill colour" aria-label="Any fill colour">
+      <span class="lbl">Line</span><input type="color" class="bsw" data-iline value="#C9A227" title="Line colour" aria-label="Line colour">
+      <select data-ils aria-label="Line style"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="none">No line</option></select>
+      <button type="button" class="tact" data-i="move" title="Turn it into a box that can be moved anywhere">Movable box</button>
+      <button type="button" class="tact del" data-i="off" title="Remove the box, keep the writing">Remove box</button>
+    </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
       ${[['fig-l', 'Left side'], ['fig-c', 'Centre'], ['fig-r', 'Right side'], ['up', 'Move up'], ['down', 'Move down'], ['after', 'Write below'], ['del', 'Delete figure']].map(([k, l]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-f="${k}">${l}</button>`).join('')}
@@ -2082,7 +2112,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; showChip(null); paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -2153,7 +2183,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   $('.tblbar', d).addEventListener('mousedown', e => e.preventDefault());
 
   /* text boxes */
-  const boxbar = $('.boxbar', d), boxui = $('.boxui', d);
+  const boxbar = $('.boxbar:not(.iboxbar)', d), boxui = $('.boxui', d);
   let box = null, rt = ed;   /* rt: the field (question or answer) whose box is being worked on */
   const rootOf = n => eq.contains(n) ? eq : ed;
   const boxAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), b = el && el.closest('.tbox'); return b && (ed.contains(b) || eq.contains(b)) ? b : null; };
@@ -2246,10 +2276,55 @@ function openEditor(nodeId, qa, kind, ctx) {
     b.remove();
     kids.forEach(n => rt.insertBefore(n, before));
   };
+  /* a frame round words: nothing moves, no line is broken */
+  const iboxbar = $('.iboxbar', d);
+  let chip = null;
+  const chipAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), c = el && el.closest('.ibox'); return c && (ed.contains(c) || eq.contains(c)) ? c : null; };
+  const showChip = c => {
+    chip = c; iboxbar.hidden = !c; if (!c) return;
+    $('[data-ils]', iboxbar).value = c.style.outlineStyle || 'solid';
+  };
+  /* does the selection stay inside lines, or take several whole lines? */
+  const wholeLines = r => {
+    const lines = new Map(), w = document.createTreeWalker(rt, NodeFilter.SHOW_TEXT);
+    let t; while ((t = w.nextNode())) {
+      if (!r.intersectsNode(t)) continue;
+      const got = t.nodeValue.slice(t === r.startContainer ? r.startOffset : 0, t === r.endContainer ? r.endOffset : t.length);
+      if (!got.trim()) continue;
+      let line = t.parentNode; while (line !== rt && !isBlock(line)) line = line.parentNode;
+      lines.set(line, (lines.get(line) || '') + got);
+    }
+    return lines.size > 1 && Array.from(lines).every(([line, got]) => line.textContent.replace(/\s+/g, '') === got.replace(/\s+/g, ''));
+  };
+  const frameWords = () => {
+    withSel(() => formatSelection(rt, f => { if (!f.frame) f.frame = 'solid|#C9A227|#FFF3B0'; }));
+    const s = getSelection(); showChip(s.rangeCount ? chipAt(s.getRangeAt(0).startContainer) || chipAt(s.anchorNode) : null);
+  };
+  const pickChip = () => { const r = document.createRange(); r.selectNodeContents(chip); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); };
+  const chipDo = fn => { if (!chip || !chip.isConnected) return; cur = rootOf(chip); record(false, cur); fn(chip); paint(cur.parentNode); record(false, cur); };
+  iboxbar.addEventListener('mousedown', e => { if (!e.target.closest('input,select')) e.preventDefault(); });
+  iboxbar.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('[data-ils]')) chipDo(c => { c.style.outlineStyle = t.value; });
+    else if (t.matches('[data-ifillc]')) chipDo(c => { c.style.backgroundColor = t.value; });
+    else if (t.matches('[data-iline]')) chipDo(c => { c.style.outlineColor = t.value; });
+  });
+  iboxbar.addEventListener('click', e => {
+    const fill = e.target.closest('[data-ifill]'), act = e.target.closest('[data-i]');
+    if (fill) return chipDo(c => { c.style.backgroundColor = fill.dataset.ifill === 'none' ? '' : fill.dataset.ifill; });
+    if (!act || !chip || !chip.isConnected) return;
+    cur = rt = rootOf(chip); pickChip();
+    withSel(() => formatSelection(cur, { frame: null }));
+    showChip(null);
+    if (act.dataset.i === 'move') boxText();
+  });
   const addBox = () => {
     rt = cur;
     if (saved && !rt.contains(saved.commonAncestorContainer)) saved = null;
-    if (saved && !saved.collapsed && (saved.toString().trim() || saved.cloneContents().querySelector('img'))) return boxText();
+    if (saved && !saved.collapsed && (saved.toString().trim() || saved.cloneContents().querySelector('img'))) {
+      const part = saved.cloneContents();
+      return part.querySelector('img,table') || wholeLines(saved) ? boxText() : frameWords();
+    }
     const at = spotForNew();
     const inLine = rt === eq;   /* in the question a new box takes its own room, so it covers nothing */
     let b;
@@ -2659,6 +2734,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     const f = fmtOf(n.nodeType === 3 ? n : n.appendChild ? { parentNode: n } : n, cur);
     tableBar();
     if (box !== boxAt(saved.startContainer) && box !== saved.startContainer) chooseBox(boxAt(saved.startContainer));
+    showChip(chipAt(saved.startContainer));
     const show = (kind, v) => { const el = $(`[data-sel="${kind}"]`, d); el.value = v; if (el.value !== v) el.selectedIndex = 0; };
     show('size', f.size ? String(parseFloat(f.size)) : 'default'); show('font', f.font || 'default');
   };

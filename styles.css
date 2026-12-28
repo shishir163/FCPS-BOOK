@@ -724,3 +724,6 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .has-tbox > .tbox.sh-semi { padding: 14px 22px 4px; }
 .has-tbox > .tbox.pos-c { margin-left: auto; margin-right: auto; }
 .has-tbox > .tbox.sh-square { display: flex; flex-direction: column; justify-content: center; text-align: center; }
+
+/* ---------- a box round words, inside the line (5.5): drawn outside the letters, so nothing shifts ---------- */
+.rich span.ibox { outline-width: 2px; outline-offset: 0; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
