@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.9';
+const APP_VERSION = 'Phase 5.0';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,6 +24,7 @@ const P = {
   sliders: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="18" r="2.2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  tbox: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 10h8M12 10v5"/>',
   note: '<path d="M11 4H5v16h14v-6"/><path d="M17.5 3.5l3 3L12 15H9v-3z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>',
@@ -526,7 +527,41 @@ function figHtml(n, paste) {
   if (!(FIG_SRC.test(src) || (paste && src.startsWith('blob:' + location.origin)))) return '';
   return `<img class="${figPos(n)}" src="${src}" alt="Figure" style="width:${figWidth(n)}%">`;
 }
-const hasBody = h => !!stripHtml(h) || /<img /.test(h || '');
+const hasBody = h => !!stripHtml(h) || /<img |class="tbox /.test(h || '');
+
+/* text boxes: <div class="tbox shape place [line]" data-x data-y data-w data-h>. x and w are % of the width, y and h are px.
+   Where the box sits on screen is worked out by paint(), so only these numbers and the two colours are saved. */
+const BOX_SHAPES = [['sh-rect', 'Rectangle'], ['sh-round', 'Rounded'], ['sh-oval', 'Oval'], ['sh-circle', 'Circle'], ['sh-square', 'Square'], ['sh-semi', 'Semicircle']];
+const BOX_PLACES = ['pos-free', 'pos-l', 'pos-c', 'pos-r'];
+const BOX_LINES = ['bd-solid', 'bd-dash', 'bd-none'];
+const pickClass = (el, list) => list.find(c => el.classList.contains(c)) || list[0];
+const boxNum = (el, k, min, max, def) => { const v = parseFloat(el.getAttribute('data-' + k)); return Math.round((isFinite(v) ? Math.min(max, Math.max(min, v)) : def) * 10) / 10; };
+function boxHtml(n, inner) {
+  const st = n.style, css = [];
+  [['backgroundColor', 'background-color'], ['borderColor', 'border-color']].forEach(([k, name]) => { const v = st[k]; if (v && SAFE_COLOR.test(v) && parseColor(v)) css.push(`${name}:${v}`); });
+  if (!/<(p|ul|ol|table|h[34]|blockquote)[ >]/.test(inner)) inner = `<p>${inner || '<br>'}</p>`;
+  const cls = ['tbox', pickClass(n, BOX_SHAPES.map(x => x[0])), pickClass(n, BOX_PLACES), pickClass(n, BOX_LINES)].join(' ');
+  return `<div class="${cls}" data-x="${boxNum(n, 'x', 0, 95, 0)}" data-y="${boxNum(n, 'y', 0, 20000, 0)}" data-w="${boxNum(n, 'w', 8, 100, 40)}" data-h="${boxNum(n, 'h', 30, 2000, 60)}"${css.length ? ` style="${esc(css.join(';'))}"` : ''}>${inner}</div>`;
+}
+function placeBoxes(root) {
+  const boxes = Array.from(root.querySelectorAll('.tbox')), hosts = new Set(boxes.map(b => b.parentElement));
+  [root, ...root.querySelectorAll('.has-tbox')].forEach(h => { if (h.classList.contains('has-tbox') && !hosts.has(h)) { h.classList.remove('has-tbox'); h.style.removeProperty('--boxes'); } });
+  hosts.forEach(host => {
+    host.classList.add('has-tbox');
+    const cs = getComputedStyle(host), pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0, pt = parseFloat(cs.paddingTop) || 0;
+    let low = 0;
+    boxes.filter(b => b.parentElement === host).forEach(b => {
+      const x = boxNum(b, 'x', 0, 95, 0), y = boxNum(b, 'y', 0, 20000, 0), w = boxNum(b, 'w', 8, 100, 40), h = boxNum(b, 'h', 30, 2000, 60);
+      const free = pickClass(b, BOX_PLACES) === 'pos-free', fixed = /sh-(circle|square|semi)/.test(b.className);
+      b.style.width = free ? `calc((100% - ${pl + pr}px) * ${w / 100})` : w + '%';
+      b.style.left = free ? `calc(${pl}px + (100% - ${pl + pr}px) * ${x / 100})` : '';
+      b.style.top = free ? `${pt + y}px` : '';
+      b.style.minHeight = fixed ? '' : h + 'px';
+      if (free) low = Math.max(low, y + Math.max(b.offsetHeight, fixed ? 0 : h));
+    });
+    host.style.setProperty('--boxes', Math.ceil(low ? low + 8 : 0) + 'px');
+  });
+}
 
 function sanitize(html, paste) {
   const t = document.createElement('template');
@@ -581,6 +616,7 @@ function walk(root, paste) {
       }
       case 'SUB': case 'SUP': case 'CODE': out += `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`; return;
       case 'P': case 'DIV': case 'SECTION': case 'ARTICLE': case 'PRE': case 'FIGURE': {
+        if (tag === 'DIV' && !paste && n.classList.contains('tbox')) { out += boxHtml(n, inner); return; }
         if (!inner.trim() && inner.indexOf('<br') < 0) return;
         if (tag === 'DIV' && /<(p|ul|ol|table|h[1-4]|blockquote|div)[ >]/i.test(inner) && !align()) { out += inner; return; }
         out += `<p${align()}>${wrapInline(inner)}</p>`; return;
@@ -1451,7 +1487,7 @@ function rewriteLine(box, change) {
 /* Browsers sometimes put colour or size on the whole line (<p style="...">). Saving used to throw that away. */
 function normaliseBlocks(root) {
   root.querySelectorAll('p,div,li,h3,h4,h5,blockquote,td,th,ul,ol').forEach(el => {
-    const f = ownFmt(el), cell = el.tagName === 'TD' || el.tagName === 'TH';
+    const f = ownFmt(el), cell = el.tagName === 'TD' || el.tagName === 'TH' || el.classList.contains('tbox');
     if (cell) delete f.bg;   /* a box keeps its shading */
     const keys = Object.keys(f);
     if (!keys.length) return;
@@ -1510,6 +1546,7 @@ function cellsIn(root, range) {
 }
 /* keep text readable: light text on a dark box or highlight, and no black text on a night theme (display only) */
 function paint(root, night = (THEMES.find(t => t.id === ST.theme) || {}).night) {
+  placeBoxes(root);
   root.querySelectorAll('.on-dark,.lift').forEach(e => { e.classList.remove('on-dark', 'lift'); if (!e.getAttribute('class')) e.removeAttribute('class'); });
   root.querySelectorAll('.rich [style], [style].rich').forEach(e => {
     const bg = parseColor(e.style.backgroundColor), col = parseColor(e.style.color);
@@ -1700,7 +1737,6 @@ function printItem(it) {
       <span class="pr-go"><button type="button" class="btn" data-x>Close</button><button type="button" class="btn primary" data-go>${ic('print', 16)} Print</button></span></div>
     <div class="pr-view"><div class="pr-sheet" data-theme="light"><div class="pr-in">${inner}</div></div></div>`;
   document.body.append(area, d);
-  paint(area, false); paint(d, false);
   const range = $('input', d), sheet = $('.pr-sheet', d), title = document.title;
   const set = v => {
     v = Math.min(200, Math.max(50, v)); ST.printSize = v; saveST(); range.value = v; $('.pr-val', d).textContent = v + '%';
@@ -1718,7 +1754,9 @@ function printItem(it) {
   d.addEventListener('close', () => { window.removeEventListener('resize', fit); document.body.classList.remove('printing'); document.title = title; area.remove(); d.remove(); });
   document.body.classList.add('printing');
   document.title = itemText(it).split('\n')[0].replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80).trim() || title;   /* becomes the PDF file name */
-  d.showModal(); set(ST.printSize || 100); fit();
+  d.showModal(); paint(d, false);
+  $('.pr-in', area).innerHTML = $('.pr-in', d).innerHTML;   /* the hidden copy that is printed cannot be measured itself */
+  set(ST.printSize || 100); fit();
 }
 
 /* ---------- formatted questions and titles ---------- */
@@ -1979,6 +2017,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
+      <button type="button" class="tbtn" data-bnew title="Text box" aria-label="Insert text box">${ic('tbox', 17)}</button>
       <button type="button" class="tbtn" data-fnew title="Insert figure" aria-label="Insert figure">${ic('image', 17)}</button><input type="file" accept="image/*" multiple hidden data-ffile>
       <button type="button" class="tbtn sym-btn" data-sym title="Symbols and emoji" aria-label="Symbols and emoji">😊</button>
       <span class="sep"></span>
@@ -1989,12 +2028,21 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Table</span>
       ${[['rowAbove', '+Row ↑', 'Row above'], ['rowBelow', '+Row ↓', 'Row below'], ['colLeft', '+Col ←', 'Column left'], ['colRight', '+Col →', 'Column right'], ['delRow', '−Row', 'Delete row'], ['delCol', '−Col', 'Delete column'], ['wider', 'Wider', 'Column wider'], ['narrower', 'Narrow', 'Column narrower'], ['taller', 'Taller', 'Row taller'], ['shorter', 'Shorter', 'Row shorter'], ['autosize', 'Auto', 'Automatic size'], ['select', 'Select', 'Select table'], ['after', 'Below', 'Write below the table'], ['delTable', 'Delete', 'Delete table']].map(([k, l, t]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
+    <div class="tblbar boxbar" role="toolbar" aria-label="Text box" hidden>
+      <span class="lbl">Box</span>
+      <select data-bsh aria-label="Shape">${BOX_SHAPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <span class="lbl">Fill</span>${['#FFF3B0', '#D6F5D6', '#DCEBFF', '#FFE0E0', '#EEE0FA', '#FFE7CC', '#FFFFFF', '#263238', 'none'].map(c => `<button type="button" class="bsw" data-bfill="${c}" style="${c === 'none' ? '' : 'background:' + c}" aria-label="Fill ${c}">${c === 'none' ? '✕' : ''}</button>`).join('')}<input type="color" class="bsw" data-bfillc value="#FFF3B0" title="Any fill colour" aria-label="Any fill colour">
+      <span class="lbl">Line</span><input type="color" class="bsw" data-bline value="#C9A227" title="Line colour" aria-label="Line colour">
+      <select data-bls aria-label="Line style"><option value="bd-solid">Solid</option><option value="bd-dash">Dashed</option><option value="bd-none">No line</option></select>
+      <span class="lbl">Place</span>${[['pos-free', 'Free'], ['pos-l', 'Left'], ['pos-c', 'Centre'], ['pos-r', 'Right']].map(([k, l]) => `<button type="button" class="tact" data-bx="${k}">${l}</button>`).join('')}
+      ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
+    </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
       ${[['fig-l', 'Left side'], ['fig-c', 'Centre'], ['fig-r', 'Right side'], ['up', 'Move up'], ['down', 'Move down'], ['after', 'Write below'], ['del', 'Delete figure']].map(([k, l]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-f="${k}">${l}</button>`).join('')}
     </div>
     </div>
-    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div></div>
+    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div><div class="boxui" hidden><span class="boxmove" title="Drag to move">✥</span><span class="boxsize" title="Drag to resize"></span></div></div>
     </div>
     <div class="symbox" role="dialog" aria-label="Symbols" hidden>
       <div class="sym-top"><input type="search" class="sym-q" placeholder="Search: heart, tick, drug, plus…" aria-label="Search symbols"><button type="button" class="btn small" data-symx>Close</button></div>
@@ -2012,7 +2060,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice(), edSrc = ((qa && qa.src) || []).slice();
   const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '') + '|' + (edNT ? edNT.value : '');
   const showPills = () => { if (isNote) return; $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev, src: edSrc }) || '<span class="muted small">None yet</span>'; };
-  normaliseBlocks(ed); paint(ed); paint(eq.parentNode);
+  normaliseBlocks(ed); paint(ed.parentNode); paint(eq.parentNode);
   let base = snap();
   showPills();
   /* own undo history (one for each box), because the colour and size tools do not go through the browser's */
@@ -2030,7 +2078,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); if (el === ed) { box = null; boxbar.hidden = boxui.hidden = true; paint(ed.parentNode); } caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -2080,11 +2128,12 @@ function openEditor(nodeId, qa, kind, ctx) {
     withSel(() => {
       const t = makeTable(rows, cols, head);
       let top = getSelection().anchorNode;
-      if (top === ed) top = ed.childNodes[Math.max(0, getSelection().anchorOffset - 1)];
-      while (top && top.parentNode !== ed) top = top.parentNode;
-      if (!top) ed.appendChild(t);
+      const host = boxAt(top) || ed;
+      if (top === host) top = host.childNodes[Math.max(0, getSelection().anchorOffset - 1)];
+      while (top && top.parentNode !== host) top = top.parentNode;
+      if (!top) host.appendChild(t);
       else if (top.nodeName === 'P' && !top.textContent.trim()) top.replaceWith(t);
-      else ed.insertBefore(t, top.nextSibling);
+      else host.insertBefore(t, top.nextSibling);
       lineAfter(t); cursorIn(t.rows[0].cells[0]);
     });
     pal.hidden = true; tableBar();
@@ -2098,6 +2147,111 @@ function openEditor(nodeId, qa, kind, ctx) {
     pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
   };
   $('.tblbar', d).addEventListener('mousedown', e => e.preventDefault());
+
+  /* text boxes */
+  const boxbar = $('.boxbar', d), boxui = $('.boxui', d);
+  let box = null;
+  const boxAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), b = el && el.closest('.tbox'); return b && ed.contains(b) ? b : null; };
+  const isFree = b => getComputedStyle(b).position === 'absolute';
+  const contentBox = () => { const cs = getComputedStyle(ed), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop); return { pl, pt, w: ed.clientWidth - pl - parseFloat(cs.paddingRight) }; };
+  const showBox = () => {
+    if (box && !ed.contains(box)) box = null;
+    boxbar.hidden = !box; boxui.hidden = !box;
+    if (!box) return;
+    $('[data-bsh]', boxbar).value = pickClass(box, BOX_SHAPES.map(x => x[0]));
+    $('[data-bls]', boxbar).value = pickClass(box, BOX_LINES);
+    $$('[data-bx^="pos-"]', boxbar).forEach(b => b.classList.toggle('on', b.dataset.bx === pickClass(box, BOX_PLACES)));
+    const w = ed.parentNode.getBoundingClientRect(), r = box.getBoundingClientRect();
+    Object.assign(boxui.style, { left: r.left - w.left + 'px', top: r.top - w.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  };
+  const chooseBox = b => { if (b !== box) box = b; showBox(); };
+  const setBox = (b, vals) => { Object.entries(vals).forEach(([k, v]) => b.setAttribute('data-' + k, Math.round(v * 10) / 10)); paint(ed.parentNode); showBox(); };
+  const swapClass = (b, list, c) => { b.classList.remove(...list); b.classList.add(c); };
+  /* the first clear spot under everything already written */
+  const clearY = () => {
+    const c = contentBox(); let low = 0;
+    Array.from(ed.children).forEach(k => { if (k.offsetHeight && (k.textContent.trim() || k.matches('.tbox,table') || k.querySelector('img'))) low = Math.max(low, k.offsetTop - (k.offsetParent === ed ? 0 : ed.offsetTop) + k.offsetHeight - c.pt); });
+    return low ? low + 12 : 0;
+  };
+  const addBox = () => {
+    if (cur !== ed) { cur = ed; saved = null; }
+    let b;
+    withSel(() => {
+      if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>';
+      const y = clearY();
+      b = document.createElement('div'); b.className = 'tbox sh-round pos-free bd-solid';
+      [['x', 0], ['y', y], ['w', 40], ['h', 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      b.style.backgroundColor = '#FFF3B0'; b.style.borderColor = '#C9A227'; b.innerHTML = '<p><br></p>';
+      ed.appendChild(b); paint(ed.parentNode); cursorIn(b.firstChild);
+    });
+    box = b; showBox(); b.scrollIntoView({ block: 'nearest' });
+  };
+  const boxDo = fn => { if (!box) return; cur = ed; record(false, ed); fn(box); paint(ed.parentNode); record(false, ed); showBox(); };
+  const boxAct = op => boxDo(b => {
+    const w = boxNum(b, 'w', 8, 100, 40), h = boxNum(b, 'h', 30, 2000, 60);
+    if (BOX_PLACES.includes(op)) {
+      if (op === 'pos-free' && pickClass(b, BOX_PLACES) !== 'pos-free') { const c = contentBox(), y = Math.max(0, b.offsetTop - c.pt); setBox(b, { x: Math.min(100 - w, Math.max(0, (b.offsetLeft - c.pl) * 100 / c.w)), y }); }
+      swapClass(b, BOX_PLACES, op);
+    } else if (op === 'smaller' || op === 'bigger') { const k = op === 'bigger' ? 1 : -1; setBox(b, { w: Math.min(100, Math.max(8, w + k * 5)), h: Math.max(30, h + k * 12) }); }
+    else if (op === 'up' || op === 'down') {
+      if (pickClass(b, BOX_PLACES) === 'pos-free') setBox(b, { y: Math.max(0, boxNum(b, 'y', 0, 20000, 0) + (op === 'up' ? -12 : 12)) });
+      else if (op === 'up' && b.previousElementSibling) b.previousElementSibling.before(b);
+      else if (op === 'down' && b.nextElementSibling) b.nextElementSibling.after(b);
+    } else if (op === 'copy') { const n = b.cloneNode(true); b.after(n); setBox(n, { y: boxNum(b, 'y', 0, 20000, 0) + 24, x: Math.min(100 - w, boxNum(b, 'x', 0, 95, 0) + 4) }); box = n; }
+    else if (op === 'write') { if (pickClass(b, BOX_PLACES) === 'pos-free') { let p = ed.querySelector(':scope > p:last-of-type'); if (!p) { p = document.createElement('p'); p.innerHTML = '<br>'; ed.prepend(p); } ed.focus(); cursorIn(p); } else { ed.focus(); cursorIn(lineAfter(b)); } box = null; }
+    else if (op === 'del') { b.remove(); box = null; if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>'; }
+  });
+  boxbar.addEventListener('mousedown', e => { if (!e.target.closest('input,select')) e.preventDefault(); });
+  boxbar.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('[data-bsh]')) boxDo(b => {
+      swapClass(b, BOX_SHAPES.map(x => x[0]), t.value);
+      const cap = { 'sh-circle': 25, 'sh-square': 25, 'sh-semi': 34 }[t.value];   /* these grow tall as they grow wide */
+      if (cap && boxNum(b, 'w', 8, 100, 40) > cap) setBox(b, { w: cap });
+    });
+    else if (t.matches('[data-bls]')) boxDo(b => swapClass(b, BOX_LINES, t.value));
+    else if (t.matches('[data-bfillc]')) boxDo(b => { b.style.backgroundColor = t.value; });
+    else if (t.matches('[data-bline]')) boxDo(b => { b.style.borderColor = t.value; });
+  });
+  /* drag: the round grip or the box's own edge moves it, the corner dot resizes it */
+  const dragBox = (e, b, mode) => {
+    e.preventDefault(); record(false, ed);
+    const c = contentBox(), x0 = e.clientX, y0 = e.clientY;
+    const w0 = b.offsetWidth * 100 / c.w, h0 = b.offsetHeight, bx = Math.max(0, (b.offsetLeft - c.pl) * 100 / c.w), by = Math.max(0, b.offsetTop - c.pt);
+    let moved = false;
+    const move = m => {
+      const dx = (m.clientX - x0) * 100 / c.w, dy = m.clientY - y0;
+      if (!moved && Math.abs(m.clientX - x0) < 3 && Math.abs(dy) < 3) return;
+      moved = true;
+      if (mode === 'size') setBox(b, { w: Math.min(100, Math.max(8, w0 + dx)), h: Math.max(30, h0 + dy) });
+      else {
+        if (!isFree(b) && pickClass(b, BOX_PLACES) === 'pos-free') return;   /* narrow screen: boxes are stacked */
+        swapClass(b, BOX_PLACES, 'pos-free');
+        setBox(b, { x: Math.min(100 - Math.min(w0, 95), Math.max(0, bx + dx)), y: Math.max(0, by + dy), w: w0 });
+      }
+    };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); record(false, ed); showBox(); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  $('.boxmove', d).addEventListener('pointerdown', e => { if (box) dragBox(e, box, 'move'); });
+  $('.boxsize', d).addEventListener('pointerdown', e => { if (box) dragBox(e, box, 'size'); });
+  ed.addEventListener('pointerdown', e => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('tbox')) { chooseBox(t); if (isFree(t) && !e.button) { cur = ed; cursorIn(t.querySelector('p') || t); dragBox(e, t, 'move'); } }
+  });
+  ed.addEventListener('click', e => chooseBox(boxAt(e.target)));
+  ed.addEventListener('input', () => { if (ed.querySelector('.tbox')) placeBoxes(ed.parentNode); showBox(); });
+  /* Backspace and Delete never join a box with the text around it */
+  ed.addEventListener('keydown', e => {
+    if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+    const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
+    const back = e.key === 'Backspace', r = s.getRangeAt(0), inBox = boxAt(r.startContainer);
+    const atEdge = el => { const x = document.createRange(); x.selectNodeContents(el); if (back) x.setEnd(r.startContainer, r.startOffset); else x.setStart(r.startContainer, r.startOffset); const f = x.cloneContents(); return !f.textContent && !f.querySelector('img') && f.querySelectorAll('br').length <= (back ? 0 : 1) && f.querySelectorAll('p,li').length <= 1; };
+    if (inBox) { if (atEdge(inBox)) e.preventDefault(); return; }
+    let n = r.startContainer; while (n && n !== ed && n.parentNode !== ed) n = n.parentNode;
+    const next = n && n !== ed && (back ? n.previousElementSibling : n.nextElementSibling);
+    if (next && next.classList.contains('tbox') && atEdge(n)) e.preventDefault();
+  });
 
   /* table lines: drag a line between two columns or rows */
   const lineAt = e => {
@@ -2225,7 +2379,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const setFig = v => { fig.style.width = Math.min(100, Math.max(8, Math.round(v))) + '%'; showFig(); };
   const pick = el => { if (el === fig) return; fig = el; showFig(); };
-  const topOf = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
+  const topOf = n => { while (n && n.parentNode !== ed && !(n.parentNode && n.parentNode.classList.contains('tbox'))) n = n.parentNode; return n; };
   ed.addEventListener('click', e => { cur = ed; pick(e.target.tagName === 'IMG' ? e.target : null); });
   ed.addEventListener('input', () => showFig());
   ed.addEventListener('load', () => showFig(), true);
@@ -2245,7 +2399,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (/^-?\d+$/.test(op)) setFig(figWidth(fig) + +op);
     else if (FIG_POS.includes(op)) { fig.classList.remove(...FIG_POS); fig.classList.add(op); }
     else if (op === 'after') { const t = topOf(fig), p = lineAfter(t); fig = null; ed.focus(); cursorIn(p); }
-    else if (op === 'del') { const h = fig.parentNode; fig.remove(); fig = null; if (h !== ed && !h.textContent.trim() && !h.children.length) h.innerHTML = '<br>'; }
+    else if (op === 'del') { const h = fig.parentNode; fig.remove(); fig = null; if (h !== ed && !h.classList.contains('tbox') && !h.textContent.trim() && !h.children.length) h.innerHTML = '<br>'; }
     else {
       /* lift the figure out of a line of text first, then move it past one block at a time */
       let t = topOf(fig);
@@ -2268,10 +2422,11 @@ function openEditor(nodeId, qa, kind, ctx) {
         const sel = getSelection(), r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
         const at = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode).closest('td,th,li');
         if (at && ed.contains(at)) { r.collapse(false); r.insertNode(im); return; }
-        let top = r ? r.startContainer : null; if (top === ed) top = ed.childNodes[Math.max(0, r.startOffset - 1)] || null;
+        const host = (r && boxAt(r.startContainer)) || ed;
+        let top = r ? r.startContainer : null; if (top === host) top = host.childNodes[Math.max(0, r.startOffset - 1)] || null;
         top = topOf(top);
         const p = document.createElement('p'); p.appendChild(im);
-        if (!top) ed.appendChild(p); else if (top.nodeName === 'P' && !top.textContent.trim() && !top.querySelector('img')) top.replaceWith(p); else top.after(p);
+        if (!top) host.appendChild(p); else if (top.nodeName === 'P' && !top.textContent.trim() && !top.querySelector('img')) top.replaceWith(p); else top.after(p);
         cursorIn(lineAfter(p));
       });
       fig = im; showFig();
@@ -2303,6 +2458,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (n.nodeType === 3 && !saved.collapsed && saved.startOffset === n.length) { const w = document.createTreeWalker(cur, NodeFilter.SHOW_TEXT); w.currentNode = n; n = w.nextNode() || n; }
     const f = fmtOf(n.nodeType === 3 ? n : n.appendChild ? { parentNode: n } : n, cur);
     tableBar();
+    if (box !== boxAt(saved.startContainer) && box !== saved.startContainer) chooseBox(boxAt(saved.startContainer));
     const show = (kind, v) => { const el = $(`[data-sel="${kind}"]`, d); el.value = v; if (el.value !== v) el.selectedIndex = 0; };
     show('size', f.size ? String(parseFloat(f.size)) : 'default'); show('font', f.font || 'default');
   };
@@ -2311,7 +2467,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     cur.focus({ preventScroll: true });
     if (saved && cur.contains(saved.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
-    record(false); fn(); paint(cur === ed ? ed : eq.parentNode); record(false); onSel(); showFig();
+    record(false); fn(); paint(cur === ed ? ed.parentNode : eq.parentNode); record(false); onSel(); showFig(); showBox();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => {
@@ -2368,6 +2524,11 @@ function openEditor(nodeId, qa, kind, ctx) {
   d.addEventListener('click', e => {
     if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew]')) pal.hidden = true;
     if (e.target.closest('[data-sym]')) return toggleSyms(symbox.hidden);
+    if (e.target.closest('[data-bnew]')) return addBox();
+    const bf = e.target.closest('[data-bfill]');
+    if (bf) return boxDo(b => { b.style.backgroundColor = bf.dataset.bfill === 'none' ? '' : bf.dataset.bfill; });
+    const bx = e.target.closest('[data-bx]');
+    if (bx) return boxAct(bx.dataset.bx);
     const c = e.target.closest('[data-cmd]');
     if (c) {
       const cmd = c.dataset.cmd;
@@ -2499,22 +2660,23 @@ function openEditor(nodeId, qa, kind, ctx) {
       eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
-  if (!isNote) { d.showModal(); (qa ? ed : eq).focus(); return; }
+  if (!isNote) { d.showModal(); paint(ed.parentNode); base = snap(); resetHistory(); (qa ? ed : eq).focus(); return; }
   document.body.classList.add('note-open');
   d.show();
+  paint(ed.parentNode); base = snap(); resetHistory();
   /* table drags, colours and symbols change the page without an input event */
   watch = new MutationObserver(() => { if (snap() !== base) later(); });
-  [eq, ed].forEach(el => watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'colspan', 'rowspan'] }));
+  [eq, ed].forEach(el => watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'colspan', 'rowspan', 'data-x', 'data-y', 'data-w', 'data-h'] }));
   noteEd = {
     id: note.id, flush: flushNote, close: closeNote,
     append: html => {
       cur = ed; record(false);
       const box = document.createElement('div'); box.innerHTML = figs.open(html);
-      if (!stripHtml(ed.innerHTML) && !ed.querySelector('img,table')) ed.innerHTML = '';
+      if (!stripHtml(ed.innerHTML) && !ed.querySelector('img,table,.tbox')) ed.innerHTML = '';
       ed.append(...box.childNodes);
       const p = document.createElement('p'); p.innerHTML = '<br>';
       if (ed.lastElementChild && ed.lastElementChild.tagName === 'TABLE') ed.append(p);
-      paint(ed); record(false); later();
+      paint(ed.parentNode); record(false); later();
       if (ed.lastElementChild) ed.lastElementChild.scrollIntoView({ block: 'nearest' });
     },
     refresh: () => {   /* the same note was changed or deleted on another device */
