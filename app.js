@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.8';
+const APP_VERSION = 'Phase 4.9';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,6 +24,7 @@ const P = {
   sliders: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="18" r="2.2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  note: '<path d="M11 4H5v16h14v-6"/><path d="M17.5 3.5l3 3L12 15H9v-3z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>',
   left: '<path d="m15 6-6 6 6 6"/>', right: '<path d="m9 6 6 6-6 6"/>',
@@ -110,9 +111,10 @@ let db = null;
 
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 2);
-    r.onupgradeneeded = () => { STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); }); };
-    r.onsuccess = () => res(r.result);
+    const r = indexedDB.open(DB_NAME, 3);
+    r.onupgradeneeded = () => { STORES.concat('notes').forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); }); };
+    r.onblocked = () => toast('Close the other open tabs of this app, then reload.');
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
   });
 }
@@ -152,7 +154,7 @@ async function save(put, del) {
 }
 
 /* ============================== state ============================== */
-const S = { systems: [], nodes: [], qas: [], exams: [] };
+const S = { systems: [], nodes: [], qas: [], exams: [], notes: [] };
 const IX = { sys: new Map(), node: new Map(), topics: new Map(), subs: new Map(), qaOf: new Map(), sysQ: new Map(), text: new Map(), exam: new Map() };
 
 function reindex() {
@@ -611,7 +613,7 @@ function walk(root, paste) {
 
 /* ============================== toasts, menus, dialogs ============================== */
 function toast(msg, opts = {}) {
-  const host = $$('dialog[open]').pop() || $('#toasts');
+  const host = $$('dialog[open]:not(.side)').pop() || $('#toasts');
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status');
   t.innerHTML = `<span>${esc(msg)}</span>`;
@@ -853,6 +855,7 @@ function parseRoute() {
   const h = location.hash.replace(/^#\/?/, ''); const p = h.split('/');
   if (p[0] === 's' && p[1]) return { v: 'system', id: p[1] };
   if (p[0] === 'n' && p[1]) return { v: 'node', id: p[1], qa: p[2] };
+  if (p[0] === 'notes') return { v: 'notes' };
   if (p[0] === 'search') return { v: 'search', q: decodeURIComponent(p.slice(1).join('/')) };
   if (p[0] === 'papers') return { v: 'papers', e: p[1], y: p[2], s: p[3], p: p[4] };
   if (p[0] === 'study') return { v: 'study', key: p[1] };
@@ -923,6 +926,7 @@ function viewHome() {
       </div>
     </div>
     ${banner}
+    ${notesHome()}
     ${S.systems.length ? studyRow() + paperRow() + examRow() : ''}
     ${S.systems.length ? `<div class="sort-row"><label>Sort systems ${sortSelect('sysSort')}</label></div>
       <div class="grid" id="grid">${sortedSystems().map(sysCard).join('')}
@@ -1275,7 +1279,9 @@ function viewSearch(query) {
       return `<a class="res" style="--c:${ek.color}" href="#/exam/${e.kind}/${e.id}"><div class="path">${esc(ek.name)}${sys ? ' › ' + esc(sys.name) : ''}</div><div class="rq">${hl(e.title, terms)}</div>${sn ? `<div class="snip">${hl(sn, terms)}</div>` : ''}${qaPills(e) ? `<div class="ptags">${qaPills(e)}</div>` : ''}</a>`;
     }).join('') + `</div>`;
   }
-  if (!qHits.length && !sysHits.length && !nodeHits.length && !eHits.length) html += `<div class="empty"><p>Nothing found. Try fewer or different words.</p></div>`;
+  const nHits = notesOn() ? notesSorted().filter(n => noteHit(n, terms)) : [];
+  if (nHits.length) html += `<h2 class="group-title">Quick Notes (${nHits.length})</h2><div class="results">` + nHits.slice(0, 40).map(n => `<button type="button" class="res nres" style="--c:var(--accent)" data-act="note-open" data-id="${n.id}"><div class="rq">${hl(noteName(n), terms)}</div><div class="snip">${hl(stripHtml(n.body).slice(0, 180), terms)}</div></button>`).join('') + `</div>`;
+  if (!qHits.length && !sysHits.length && !nodeHits.length && !eHits.length && !nHits.length) html += `<div class="empty"><p>Nothing found. Try fewer or different words.</p></div>`;
   return html + '</section>';
 }
 
@@ -1298,7 +1304,8 @@ function renderTree() {
       <span class="tcount">${count || ''}</span></div>`;
   $('#treeNav', sb).innerHTML = `<a class="tree-home${r.v === 'home' ? ' on' : ''}" href="#/">${ic('home', 17)} All systems</a>` +
     `<a class="tree-home${r.v === 'study' ? ' on' : ''}" href="#/study/night">${ic('flag', 17)} Revision and tags</a>` +
-    `<a class="tree-home${r.v === 'papers' ? ' on' : ''}" href="#/papers">${ic('file', 17)} Past papers</a>` + navExtra(r);
+    `<a class="tree-home${r.v === 'papers' ? ' on' : ''}" href="#/papers">${ic('file', 17)} Past papers</a>` +
+    (notesOn() ? `<a class="tree-home${r.v === 'notes' ? ' on' : ''}" href="#/notes">${ic('note', 17)} <span class="grow-t">Quick Notes</span><span class="tcount">${S.notes.length || ''}</span></a>` : '') + navExtra(r);
   const sel = $('#sideSort', sb); if (sel) sel.value = ST.sysSort || 'custom';
   const list = sortedSystems().filter(x => !q || x.name.toLowerCase().includes(q));
   let h = '';
@@ -1338,6 +1345,8 @@ function render(keepScroll) {
   } else if (r.v === 'search') {
     html = viewSearch(r.q); title = 'Search';
     const qi = $('#q'); if (qi && document.activeElement !== qi) qi.value = r.q;
+  } else if (r.v === 'notes') {
+    html = viewNotes(); title = 'Quick Notes';
   } else if (r.v === 'study') {
     html = viewStudy(r.key); title = 'Revision and tags';
   } else if (r.v === 'papers') {
@@ -1786,38 +1795,180 @@ const LETTER_STYLES = [
   { name: 'Black circle', make: t => restyle(t, 0x1F150, 0, null) }
 ];
 
+/* ============================== quick notes (the admin's own) ============================== */
+/* Private notes: kept in their own store, synced only to the owner's account (see cloud.js). */
+const notesOn = () => !document.body.classList.contains('member');
+let noteEd = null;   /* the note panel that is open now */
+let noteFind = '', noteSys = '', noteTag = '', noteFull = false;
+const noteById = id => S.notes.find(x => x.id === id);
+const notesSorted = () => S.notes.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+const noteName = n => n.title || stripHtml(n.body).slice(0, 70) || 'Untitled note';
+const noteTags = s => [...new Set(String(s || '').split(',').map(x => x.trim()).filter(Boolean))].slice(0, 20);
+const allNoteTags = () => [...new Set(S.notes.flatMap(n => n.tags || []))].sort((a, b) => a.localeCompare(b));
+const noteLink = l => /^#\/(n|exam)\/[\w\-/]+$/.test(l || '') ? l : '';
+const cleanNote = n => ({ id: String(n.id), title: String(n.title || ''), ...(n.th ? { th: sanitize(n.th, false) } : {}), body: sanitize(n.body || '', false), tags: Array.isArray(n.tags) ? n.tags.filter(t => typeof t === 'string').slice(0, 20) : [], systemId: n.systemId || null, link: noteLink(n.link), from: String(n.from || ''), createdAt: n.createdAt || Date.now(), updatedAt: n.updatedAt || Date.now() });
+
+const NOTE_DRAFT = 'fcpsbook.note.draft';
+async function restoreDraft() {
+  let n = null; try { n = JSON.parse(localStorage.getItem(NOTE_DRAFT) || 'null'); } catch (e) {}
+  if (!n || !n.id) return;
+  const old = noteById(n.id);
+  if (!old || old.updatedAt < n.updatedAt) { S.notes = S.notes.filter(x => x.id !== n.id).concat(n); await save({ notes: [n] }); }
+  try { localStorage.removeItem(NOTE_DRAFT); } catch (e) {}
+}
+/* where a new note belongs: the question, topic or system being read */
+function noteContext(qaId) {
+  const r = parseRoute(), it = qaId ? findItem(qaId) : null;
+  if (it && !it.kind) { const n = IX.node.get(it.nodeId); if (n) return { systemId: it.systemId, link: `#/n/${n.id}/${it.id}`, from: pathOf(n), tags: [n.name], title: it.q.split('\n')[0].slice(0, 90) }; }
+  if (it && it.kind) return { systemId: it.systemId, link: `#/exam/${it.kind}/${it.id}`, from: examById(it.kind).name, tags: [examById(it.kind).name], title: it.title.slice(0, 90) };
+  if (r.v === 'node') { const n = IX.node.get(r.id); if (n) return { systemId: n.systemId, link: `#/n/${n.id}`, from: pathOf(n), tags: [n.name] }; }
+  if (r.v === 'system') return { systemId: r.id, tags: [] };
+  return { tags: [] };
+}
+function openNote(id, ctx) {
+  if (!notesOn()) return;
+  if (noteEd) { if (id && noteEd.id === id) return; noteEd.close(); }
+  openEditor(null, (id && noteById(id)) || null, 'note', ctx || (id ? null : noteContext()));
+}
+async function deleteNote(id) {
+  const n = noteById(id); if (!n) return;
+  if (!await confirmDlg('Delete this note?', esc(noteName(n)))) return;
+  if (noteEd && noteEd.id === id) noteEd.close(true);
+  S.notes = S.notes.filter(x => x.id !== id); await save({}, { notes: [id] }); render(true);
+  toast('Note deleted', { undo: async () => { n.updatedAt = Date.now(); S.notes.push(n); await save({ notes: [n] }); render(true); } });
+}
+/* called by the cloud layer after notes changed on another device */
+function notesChanged() {
+  S.notes = S.notes.filter(Boolean);
+  if (noteEd) noteEd.refresh();
+  render(true);
+}
+
+/* selected text on a page: one tap puts it in a note */
+function selectionHtml() {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null;
+  const range = s.getRangeAt(0), main = $('#main');
+  if (!main.contains(range.commonAncestorContainer) || !String(s).trim()) return null;
+  const up = n => (n.nodeType === 1 ? n : n.parentNode);
+  const box = document.createElement('div'); box.appendChild(range.cloneContents());
+  /* part of a table: put the rows back inside a table */
+  const wrapIn = (sel, tag) => Array.from(box.children).filter(c => c.matches(sel)).forEach(c => {
+    let w = c.previousElementSibling;
+    if (!w || !w.dataset.wrap || w.tagName !== tag) { w = document.createElement(tag); w.dataset.wrap = '1'; c.before(w); }
+    w.appendChild(c);
+  });
+  wrapIn('td,th', 'TR'); wrapIn('tr', 'TBODY'); wrapIn('tbody,thead,colgroup,col', 'TABLE');
+  const host = up(range.commonAncestorContainer), list = host.closest('ul,ol');
+  if (list && box.firstElementChild && box.firstElementChild.tagName === 'LI') box.innerHTML = `<${list.tagName.toLowerCase()}>${box.innerHTML}</${list.tagName.toLowerCase()}>`;
+  let html = sanitize(box.innerHTML, false);
+  if (!/<(p|ul|ol|table|h3|h4|blockquote)[ >]/.test(html)) html = `<p>${html}</p>`;
+  const card = up(range.startContainer).closest('.qa');
+  return { html, qaId: card && card.id.startsWith('qa-') ? card.id.slice(3) : null };
+}
+async function addToNote() {
+  const sel = selectionHtml(); if (!sel || !notesOn()) return;
+  getSelection().removeAllRanges(); $('#addNote').hidden = true;
+  if (!noteEd) {
+    const ctx = noteContext(sel.qaId), old = ctx.link && notesSorted().find(n => n.link === ctx.link);   /* one note per question */
+    openNote(old ? old.id : null, ctx);
+  }
+  if (noteEd) { noteEd.append(sel.html); toast('Added to the note'); }
+}
+function wireNotes() {
+  const add = document.createElement('button');
+  add.type = 'button'; add.id = 'addNote'; add.className = 'btn primary'; add.hidden = true; add.innerHTML = `${ic('note', 17)} Add to note`;
+  document.body.appendChild(add);
+  add.addEventListener('mousedown', e => e.preventDefault());
+  add.addEventListener('click', e => { e.stopPropagation(); addToNote(); });
+  let t = null;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const s = getSelection();
+      add.hidden = !(notesOn() && !$('dialog[open]:not(.side)') && s.rangeCount && !s.isCollapsed && $('#main').contains(s.getRangeAt(0).commonAncestorContainer) && String(s).trim());
+    }, 150);
+  });
+  const nb = $('#notesBtn');
+  if (nb) { nb.innerHTML = ic('note', 20); nb.addEventListener('click', () => { if (noteEd) noteEd.close(); else openNote(null); }); }
+  $('#main').addEventListener('input', e => { if (e.target.id === 'noteFind') { noteFind = e.target.value; $('#noteList').innerHTML = noteCards(); paint($('#noteList')); } });
+  const flush = () => { if (noteEd) noteEd.flush(); };
+  window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+}
+
+/* ---------- the notes page, the home card ---------- */
+const noteHit = (n, terms) => { const l = (n.title + ' ' + stripHtml(n.body) + ' ' + (n.tags || []).join(' ') + ' ' + ((IX.sys.get(n.systemId) || {}).name || '') + ' ' + n.from).toLowerCase(); return terms.every(t => l.includes(t)); };
+function noteCards() {
+  const terms = noteFind.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = notesSorted().filter(n => (!noteSys || n.systemId === noteSys) && (!noteTag || (n.tags || []).includes(noteTag)) && noteHit(n, terms));
+  if (!list.length) return `<div class="empty"><p>${S.notes.length ? 'No note matches.' : 'No notes yet. Press “New note”, or select any text while reading and press “Add to note”.'}</p></div>`;
+  return `<div class="ngrid${noteFull ? ' full' : ''}">` + list.map(n => {
+    const y = IX.sys.get(n.systemId);
+    return `<article class="ncard" style="--c:${y ? y.color : 'var(--accent)'}">
+      <header><button type="button" class="ntitle" data-act="note-open" data-id="${n.id}">${esc(noteName(n))}</button><button type="button" class="icon-btn" data-act="note-del" data-id="${n.id}" aria-label="Delete note" title="Delete">${ic('trash', 15)}</button></header>
+      <div class="rich nbody">${n.body}</div>
+      <footer>${y ? `<span class="ntag sys">${esc(y.emoji)} ${esc(y.name)}</span>` : ''}${(n.tags || []).map(t => `<span class="ntag">${esc(t)}</span>`).join('')}${noteLink(n.link) ? `<a class="nsrc" href="${esc(n.link)}">Go to source</a>` : ''}</footer></article>`;
+  }).join('') + '</div>';
+}
+function viewNotes() {
+  if (!notesOn()) return viewHome();
+  const sysIds = [...new Set(S.notes.map(n => n.systemId).filter(id => IX.sys.has(id)))], tags = allNoteTags();
+  if (noteSys && !sysIds.includes(noteSys)) noteSys = '';
+  if (noteTag && !tags.includes(noteTag)) noteTag = '';
+  return `<section><nav class="crumbs"><a href="#/">All systems</a>${sep}<span>Quick Notes</span></nav>
+    <div class="page-head"><div class="grow"><h1>Quick Notes</h1><p class="sub">${plural(S.notes.length, 'note')} · only you can see these</p></div>
+      <div class="head-actions"><button class="btn" data-act="note-full">${noteFull ? 'Short cards' : 'Show everything'}</button><button class="btn primary" data-act="note-new">${ic('plus', 16)} New note</button></div></div>
+    <input type="search" id="noteFind" class="nfind" placeholder="Search in notes" value="${esc(noteFind)}" aria-label="Search in notes">
+    <div class="nfilters">
+      <select id="noteSysSel" class="sel" aria-label="System"><option value="">All systems</option>${sysIds.map(id => `<option value="${id}"${id === noteSys ? ' selected' : ''}>${esc(IX.sys.get(id).name)}</option>`).join('')}</select>
+      <select id="noteTagSel" class="sel" aria-label="Tag"><option value="">All tags</option>${tags.map(t => `<option${t === noteTag ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+    <div id="noteList">${noteCards()}</div></section>`;
+}
+const notesHome = () => !notesOn() ? '' : `<div class="nhome">
+  <div class="nhome-top"><a href="#/notes">${ic('note', 18)} <b>Quick Notes</b> <span class="muted small">${S.notes.length || ''}</span></a><button type="button" class="btn small" data-act="note-new">${ic('plus', 14)} New note</button></div>
+  ${S.notes.length ? `<div class="nhome-list">${notesSorted().slice(0, 6).map(n => `<button type="button" data-act="note-open" data-id="${n.id}">${esc(noteName(n))}</button>`).join('')}<a href="#/notes">All notes</a></div>` : ''}</div>`;
+
 /* ============================== editor ============================== */
 const PAL_TEXT = ['#C62828', '#E65100', '#B8860B', '#2E7D32', '#00838F', '#1565C0', '#6A1B9A', '#AD1457', '#455A64', '#000000', '#FFFFFF'];
 const PAL_HL = ['#FFF176', '#FFCC80', '#A5D6A7', '#81D4FA', '#CE93D8', '#F48FB1', '#FFAB91', 'none'];
 const SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32];
 const PAL_BOX = ['#FFF4C2', '#FFE0E0', '#E0F2E0', '#DDEEFF', '#EFE3FA', '#EEF1F5', '#FFFFFF', 'none'];
 
-function openEditor(nodeId, qa, kind) {
+function openEditor(nodeId, qa, kind, ctx) {
   /* kind given: editing a Viva, OSPE or case entry (qa is then that entry). Otherwise a question. */
-  const isEntry = !!kind, ek = isEntry ? examById(kind) : null;
-  const n = isEntry ? null : IX.node.get(nodeId), sys = isEntry ? null : IX.sys.get(n.systemId), p = n && n.parentId ? IX.node.get(n.parentId) : null;
-  const where = isEntry ? ek.plural : [sys.name, p && p.name, n.name].filter(Boolean).join(' › ');
-  const accent = isEntry ? ek.color : sys.color;
+  const isNote = kind === 'note', isEntry = !!kind && !isNote, ek = isEntry ? examById(kind) : null;
+  const n = kind ? null : IX.node.get(nodeId), sys = kind ? null : IX.sys.get(n.systemId), p = n && n.parentId ? IX.node.get(n.parentId) : null;
+  const where = isNote ? 'Quick Note' : isEntry ? ek.plural : [sys.name, p && p.name, n.name].filter(Boolean).join(' › ');
+  const accent = isNote ? 'var(--accent)' : isEntry ? ek.color : sys.color;
+  const note = isNote ? (qa ? { ...qa } : { id: uid(), title: (ctx && ctx.title) || '', body: '', tags: (ctx && ctx.tags) || [], systemId: (ctx && ctx.systemId) || null, link: (ctx && ctx.link) || '', from: (ctx && ctx.from) || '', createdAt: Date.now(), updatedAt: Date.now() }) : null;
+  const qaSaved = !!(isNote && qa);
+  if (isNote) qa = null;
   const sysSel = isEntry ? `<label class="ed-sys">System <select id="edSys" class="sel"><option value="">None</option>${S.systems.map(x => `<option value="${x.id}">${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select></label>` : '';
   const tplBtn = isEntry && CASE_TEMPLATES[kind] ? `<button type="button" class="btn small" data-e="tpl">Insert case headings</button>` : '';
-  const d = document.createElement('dialog'); d.className = 'editor';
+  const d = document.createElement('dialog'); d.className = isNote ? 'editor side' : 'editor';
   const tb = (cmd, icon, label, val) => `<button type="button" class="tbtn" data-cmd="${cmd}" ${val ? `data-val="${val}"` : ''} title="${label}" aria-label="${label}">${icon}</button>`;
   d.innerHTML = `
     <div class="ed-top">
       <div class="ed-where" style="--c:${accent}"><span class="dotc"></span><span class="t">${esc(where)}</span></div>
       <div class="ed-btns">
-        <button type="button" class="btn" data-e="cancel">Cancel</button>
+        ${isNote ? `<span class="nsaved" aria-live="polite"></span>
+        <button type="button" class="btn small" data-e="allnotes">All notes</button>
+        <button type="button" class="btn small" data-e="newnote">+ New</button>
+        <button type="button" class="btn small" data-e="delnote" aria-label="Delete note" title="Delete note">${ic('trash', 15)}</button>
+        <button type="button" class="btn small primary" data-e="closenote">Close</button>`
+      : `<button type="button" class="btn" data-e="cancel">Cancel</button>
         ${qa ? '' : '<button type="button" class="btn" data-e="next">Save and add next</button>'}
-        <button type="button" class="btn primary" data-e="save">${qa ? 'Save changes' : 'Save'}</button>
+        <button type="button" class="btn primary" data-e="save">${qa ? 'Save changes' : 'Save'}</button>`}
       </div>
     </div>
     <div class="ed-scroll">
-    <div class="ed-q"><label>${isEntry ? 'Title' : 'Question'}</label><div id="edQ" class="rich qtext qedit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${isEntry ? 'Title' : 'Question'}" data-ph="${isEntry ? 'Type a title' : 'Type the question'}"></div>
-      <div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and exam year</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div></div>
+    <div class="ed-q"><label${isNote ? ' hidden' : ''}>${isEntry ? 'Title' : 'Question'}</label><div id="edQ" class="rich qtext qedit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${kind ? 'Title' : 'Question'}" data-ph="${kind ? 'Type a title' : 'Type the question'}"></div>
+      ${isNote ? `<div class="ed-tags nmeta"><select id="edSys" class="sel" aria-label="System"><option value="">No system</option>${S.systems.map(x => `<option value="${x.id}">${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select>
+        <input type="text" id="edNoteTags" placeholder="Tags, with commas" aria-label="Tags" list="noteTagList" autocomplete="off"><datalist id="noteTagList">${allNoteTags().map(t => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+        ${noteLink(note.link) ? `<a class="nsrc" href="${esc(note.link)}" title="${esc(note.from)}">Go to source</a>` : ''}<span id="edPills" hidden></span></div>` : `<div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and exam year</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div>`}</div>
     <div class="ed-bars">
     <div class="tb" role="toolbar" aria-label="Formatting">
-      <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option><option value="default">Default font</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
-      <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option><option value="default">Normal size</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
+      <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option><option value="default">Default</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
+      <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option><option value="default">Auto</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
       <select data-sel="block" aria-label="Paragraph style"><option value="p">Normal</option><option value="h3">Heading</option><option value="h4">Subheading</option></select>
       <span class="sep"></span>
       ${tb('bold', '<b>B</b>', 'Bold (Ctrl/Cmd+B)')}${tb('italic', '<i>I</i>', 'Italic (Ctrl/Cmd+I)')}${tb('underline', '<u>U</u>', 'Underline (Ctrl/Cmd+U)')}${tb('strikeThrough', '<s>S</s>', 'Strikethrough')}
@@ -1836,7 +1987,7 @@ function openEditor(nodeId, qa, kind) {
     </div>
     <div class="tblbar" role="toolbar" aria-label="Table" hidden>
       <span class="lbl">Table</span>
-      ${[['rowAbove', '+ Row above'], ['rowBelow', '+ Row below'], ['colLeft', '+ Column left'], ['colRight', '+ Column right'], ['delRow', '− Delete row'], ['delCol', '− Delete column'], ['wider', 'Column wider'], ['narrower', 'Column narrower'], ['taller', 'Row taller'], ['shorter', 'Row shorter'], ['autosize', 'Auto size'], ['select', 'Select table'], ['after', 'Write below'], ['delTable', 'Delete table']].map(([k, l]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}">${l}</button>`).join('')}
+      ${[['rowAbove', '+Row ↑', 'Row above'], ['rowBelow', '+Row ↓', 'Row below'], ['colLeft', '+Col ←', 'Column left'], ['colRight', '+Col →', 'Column right'], ['delRow', '−Row', 'Delete row'], ['delCol', '−Col', 'Delete column'], ['wider', 'Wider', 'Column wider'], ['narrower', 'Narrow', 'Column narrower'], ['taller', 'Taller', 'Row taller'], ['shorter', 'Shorter', 'Row shorter'], ['autosize', 'Auto', 'Automatic size'], ['select', 'Select', 'Select table'], ['after', 'Below', 'Write below the table'], ['delTable', 'Delete', 'Delete table']].map(([k, l, t]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
@@ -1853,12 +2004,14 @@ function openEditor(nodeId, qa, kind) {
   const figs = figLinks();
   document.body.appendChild(d);
   const ed = $('#edA', d), eq = $('#edQ', d), pal = $('.pal', d);
-  const edSys = isEntry ? $('#edSys', d) : null;
+  const edSys = kind ? $('#edSys', d) : null;
+  const edNT = isNote ? $('#edNoteTags', d) : null;
   eq.innerHTML = qa ? richTitle(qa) || linesToHtml(isEntry ? qa.title : qa.q) : ''; ed.innerHTML = qa ? figs.open(isEntry ? qa.body : qa.a) : '';
   if (edSys) edSys.value = (qa && qa.systemId) || '';
+  if (isNote) { eq.innerHTML = note.th ? sanitize(note.th, false) : linesToHtml(note.title); ed.innerHTML = figs.open(note.body); edSys.value = note.systemId || ''; edNT.value = note.tags.join(', '); }
   let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice(), edSrc = ((qa && qa.src) || []).slice();
-  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '');
-  const showPills = () => { $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev, src: edSrc }) || '<span class="muted small">None yet</span>'; };
+  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '') + '|' + (edNT ? edNT.value : '');
+  const showPills = () => { if (isNote) return; $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev, src: edSrc }) || '<span class="muted small">None yet</span>'; };
   normaliseBlocks(ed); paint(ed); paint(eq.parentNode);
   let base = snap();
   showPills();
@@ -2237,6 +2390,10 @@ function openEditor(nodeId, qa, kind) {
     const a = e.target.closest('[data-e]');
     if (a) {
       if (a.dataset.e === 'cancel') tryClose();
+      else if (a.dataset.e === 'closenote') closeNote();
+      else if (a.dataset.e === 'allnotes') { closeNote(); if (parseRoute().v === 'notes') render(true); else location.hash = '#/notes'; }
+      else if (a.dataset.e === 'newnote') { closeNote(); openNote(null); }
+      else if (a.dataset.e === 'delnote') { if (noteById(note.id)) flushNote().then(() => deleteNote(note.id)); else closeNote(true); }
       else if (a.dataset.e === 'tags') dlgTags({ tags: edTags, rev: edRev, src: edSrc }).then(v => { if (v) { edSrc = v.src; edTags = v.tags; edRev = v.rev; showPills(); } });
       else if (a.dataset.e === 'tpl') { record(false); if (stripHtml(ed.innerHTML)) ed.insertAdjacentHTML('beforeend', CASE_TEMPLATES[kind]); else ed.innerHTML = CASE_TEMPLATES[kind]; record(false); }
       else doSave(a.dataset.e === 'next');
@@ -2257,13 +2414,55 @@ function openEditor(nodeId, qa, kind) {
     });
   });
 
-  const cleanup = () => { if (barsSize) barsSize.disconnect(); document.removeEventListener('selectionchange', onSel); window.removeEventListener('resize', onSize); figs.done(); d.close(); d.remove(); };
+  let closed = false;
+  const cleanup = () => { if (closed) return; closed = true; if (barsSize) barsSize.disconnect(); document.removeEventListener('selectionchange', onSel); window.removeEventListener('resize', onSize); figs.done(); d.close(); d.remove(); };
   const tryClose = async () => {
     if (snap() !== base) { const ok = await confirmDlg('Discard changes?', 'You have unsaved changes.', 'Discard'); if (!ok) return; }
     cleanup();
   };
   d.addEventListener('cancel', e => { e.preventDefault(); if (!symbox.hidden) return toggleSyms(false); tryClose(); });
-  d.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(false); } });
+
+  /* notes save themselves: a moment after each change, and when closed */
+  let saveTimer = null, watch = null;
+  const flushNote = async () => {
+    clearTimeout(saveTimer);
+    if (!isNote || closed || snap() === base) return;
+    const tc = eq.cloneNode(true), bc = ed.cloneNode(true); normaliseBlocks(tc); normaliseBlocks(bc);
+    const titleHtml = sanitize(tc.innerHTML, false), title = plainOf(titleHtml).replace(/\n+/g, ' ');
+    let body = sanitize(figs.close(bc.innerHTML), false).replace(/(<\/table>)(<p><br><\/p>)+$/, '$1');
+    if (!hasBody(body)) body = '';
+    const old = noteById(note.id);
+    if (!old && !body && (!title || title === ((ctx && ctx.title) || ''))) return;   /* nothing written yet */
+    if (body.length + titleHtml.length > ITEM_MAX) { toast('This note is too large. Remove a figure or start a new note.'); return; }
+    base = snap();
+    Object.assign(note, { title, body, systemId: edSys.value || null, tags: noteTags(edNT.value), updatedAt: Date.now() });
+    if (/<(?!\/?p>|br>)/.test(titleHtml)) note.th = titleHtml; else delete note.th;
+    const rec = { ...note, tags: note.tags.slice() };
+    const i = S.notes.findIndex(x => x.id === rec.id);
+    if (i < 0) S.notes.push(rec); else S.notes[i] = rec;
+    /* a copy that is written at once, in case the app is closed before the save finishes */
+    try { localStorage.setItem(NOTE_DRAFT, JSON.stringify(rec)); } catch (e) {}
+    try { await save({ notes: [rec] }); } catch (e) { base = ''; return; }
+    try { localStorage.removeItem(NOTE_DRAFT); } catch (e) {}
+    const mark = $('.nsaved', d); if (mark) mark.textContent = 'Saved';
+    if (['home', 'notes'].includes(parseRoute().v)) render(true); else renderTree();
+  };
+  const later = () => { const mark = $('.nsaved', d); if (mark) mark.textContent = ''; clearTimeout(saveTimer); saveTimer = setTimeout(flushNote, 700); };
+  const closeNote = skip => {
+    if (closed) return;
+    if (!skip) flushNote();
+    if (watch) watch.disconnect();
+    clearTimeout(saveTimer);
+    document.body.classList.remove('note-open'); noteEd = null; cleanup();
+  };
+  if (isNote) {
+    d.addEventListener('input', e => { if (!e.target.closest('.symbox')) later(); });
+    d.addEventListener('change', e => { if (e.target === edSys || e.target === edNT) later(); });
+    d.addEventListener('close', () => closeNote());
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); if (!symbox.hidden) toggleSyms(false); else closeNote(); } });
+    $('.nmeta', d).addEventListener('click', e => { if (e.target.closest('.nsrc') && matchMedia('(max-width: 899px)').matches) setTimeout(closeNote, 0); });
+  }
+  d.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (isNote) flushNote(); else doSave(false); } });
 
   async function doSave(next) {
     normaliseBlocks(eq);
@@ -2300,13 +2499,37 @@ function openEditor(nodeId, qa, kind) {
       eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
-  d.showModal();
-  (qa ? ed : eq).focus();
+  if (!isNote) { d.showModal(); (qa ? ed : eq).focus(); return; }
+  document.body.classList.add('note-open');
+  d.show();
+  /* table drags, colours and symbols change the page without an input event */
+  watch = new MutationObserver(() => { if (snap() !== base) later(); });
+  [eq, ed].forEach(el => watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'colspan', 'rowspan'] }));
+  noteEd = {
+    id: note.id, flush: flushNote, close: closeNote,
+    append: html => {
+      cur = ed; record(false);
+      const box = document.createElement('div'); box.innerHTML = figs.open(html);
+      if (!stripHtml(ed.innerHTML) && !ed.querySelector('img,table')) ed.innerHTML = '';
+      ed.append(...box.childNodes);
+      const p = document.createElement('p'); p.innerHTML = '<br>';
+      if (ed.lastElementChild && ed.lastElementChild.tagName === 'TABLE') ed.append(p);
+      paint(ed); record(false); later();
+      if (ed.lastElementChild) ed.lastElementChild.scrollIntoView({ block: 'nearest' });
+    },
+    refresh: () => {   /* the same note was changed or deleted on another device */
+      const now = noteById(note.id);
+      if (snap() !== base) return;
+      if (!now) { if (qaSaved) closeNote(true); return; }
+      if (now.updatedAt > note.updatedAt) { closeNote(true); openNote(now.id); }
+    }
+  };
+  if (!qaSaved) ed.focus({ preventScroll: true });
 }
 
 /* ============================== settings + backup ============================== */
 function exportBackup() {
-  const data = { app: 'fcps-book', version: 1, exportedAt: new Date().toISOString(), settings: { theme: ST.theme, uiFont: ST.uiFont, noteFont: ST.noteFont, noteSize: ST.noteSize, customTags: ST.customTags || [] }, systems: S.systems, nodes: S.nodes, qas: S.qas, exams: S.exams };
+  const data = { app: 'fcps-book', version: 1, exportedAt: new Date().toISOString(), settings: { theme: ST.theme, uiFont: ST.uiFont, noteFont: ST.noteFont, noteSize: ST.noteSize, customTags: ST.customTags || [] }, systems: S.systems, nodes: S.nodes, qas: S.qas, exams: S.exams, notes: S.notes };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `fcps-book-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -2456,6 +2679,11 @@ async function importBackup(data) {
     const merge = (arr, inc) => { const m = new Map(arr.map(x => [x.id, x])); inc.forEach(x => m.set(x.id, x)); return [...m.values()]; };
     S.systems = merge(S.systems, systems); S.nodes = merge(S.nodes, nodes); S.qas = merge(S.qas, qas); S.exams = merge(S.exams, exams);
   }
+  if (Array.isArray(data.notes)) {
+    const inc2 = data.notes.filter(n => n && n.id).map(cleanNote), m = new Map(S.notes.map(n => [n.id, n]));
+    inc2.forEach(n => m.set(n.id, n)); S.notes = [...m.values()];
+    await commit({ notes: inc2 });
+  }
   IX.text.clear(); reindex(); ST.seeded = true; saveST(); onRoute();
   toast('Backup restored');
 }
@@ -2497,6 +2725,10 @@ async function openSettings() {
 
 /* ============================== events ============================== */
 const ACT = {
+  'note-new': () => { if (noteEd) noteEd.close(); openNote(null); },
+  'note-open': el => openNote(el.dataset.id),
+  'note-del': el => deleteNote(el.dataset.id),
+  'note-full': () => { noteFull = !noteFull; render(true); },
   'add-system': () => addSystem(),
   'add-topic': el => addNode(el.dataset.id, null),
   'add-sub': el => { const t = IX.node.get(el.dataset.id); addNode(t.systemId, t.id); },
@@ -2600,7 +2832,7 @@ function wire() {
   });
   document.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.sys')) { e.preventDefault(); location.hash = '#/s/' + e.target.dataset.id; }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('dialog[open]:not(.side)')) { e.preventDefault(); $('#q').focus(); $('#q').select(); }
   });
   document.addEventListener('keydown', e => {
     if (parseRoute().v !== 'cards' || !FC || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2609,7 +2841,7 @@ function wire() {
     else if (FC.flip && (e.key === '1' || e.key === 'ArrowLeft')) { e.preventDefault(); fcRate(false); }
     else if (FC.flip && (e.key === '2' || e.key === 'ArrowRight')) { e.preventDefault(); fcRate(true); }
   });
-  $('#main').addEventListener('change', e => { if (e.target.id === 'examSys') { examSys = e.target.value; render(true); } else if (e.target.id === 'sysSort') setSort(e.target.value); });
+  $('#main').addEventListener('change', e => { if (e.target.id === 'noteSysSel') { noteSys = e.target.value; render(true); return; } if (e.target.id === 'noteTagSel') { noteTag = e.target.value; render(true); return; } if (e.target.id === 'examSys') { examSys = e.target.value; render(true); } else if (e.target.id === 'sysSort') setSort(e.target.value); });
   $('#sidebar').addEventListener('change', e => { if (e.target.id === 'sideSort') setSort(e.target.value); });
   $('#sidebar').addEventListener('input', e => { if (e.target.id === 'sideFind') { sideFilter = e.target.value; renderTree(); } });
   $('#settingsBtn').addEventListener('click', openSettings);
@@ -2621,7 +2853,7 @@ function wire() {
   document.body.classList.toggle('side-off', !!ST.sideOff);
   $('#menuBtn').title = 'Show or hide contents (⌘\\)'; $('#menuBtn').setAttribute('aria-label', 'Show or hide contents');
   $('#menuBtn').addEventListener('click', toggleSide);
-  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === '\\' && !$('dialog[open]')) { e.preventDefault(); toggleSide(); } });
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === '\\' && !$('dialog[open]:not(.side)')) { e.preventDefault(); toggleSide(); } });
   $('#scrim').addEventListener('click', () => document.body.classList.remove('drawer'));
 
   let timer = null; const qi = $('#q');
@@ -2656,9 +2888,12 @@ function wire() {
 async function start() {
   applyLook();
   wire();
+  wireNotes();
   try { db = await openDB(); }
   catch (e) { $('#main').innerHTML = '<div class="empty"><p><b>Storage is not available.</b> Open this app in a normal (not private) browser window.</p></div>'; return; }
   [S.systems, S.nodes, S.qas, S.exams] = await Promise.all(STORES.map(readAll));
+  S.notes = await readAll('notes');
+  try { await restoreDraft(); } catch (e) {}
   if (!S.systems.length && !ST.seeded) await seed(); else await migrateSystems();
   reindex();
   ensureExpanded(parseRoute()); markSeen(parseRoute()); foldPaper(parseRoute());
@@ -2666,5 +2901,5 @@ async function start() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 start();
-window.__fcps = { S, IX, sanitize, render };  // small handle for debugging in the console
+window.__fcps = { S, IX, sanitize, render, notesChanged };  // small handle for debugging in the console
 })();

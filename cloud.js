@@ -69,6 +69,11 @@ const origDelete = IDBObjectStore.prototype.delete;
 
 function track(os, op, arg) {
   try {
+    if (os.name === 'notes') {
+      const tx = os.transaction, db = tx.db, admin = me ? isAdmin() : (lsGet(K.session, null) || {}).role === 'admin';
+      if (db.name === 'fcps-book' && db !== ownDb && admin) tx.addEventListener('complete', () => noteChanged(op === 'put' ? arg.id : arg));
+      return;
+    }
     if (!me || me.status !== 'approved') return;
     const tx = os.transaction, db = tx.db;
     if (db.name !== 'fcps-book' || db === ownDb || STORES.indexOf(os.name) < 0) return;
@@ -116,12 +121,72 @@ function flushPush() {
   }
 }
 
+/* ============================== private quick notes (users/{uid}/notes) ============================== */
+/* waiting = changed here but not yet confirmed by the server; known = ids the server has had */
+const NK = { wait: 'fcpsbook.cloud.notes.wait', known: 'fcpsbook.cloud.notes.known' };
+let waiting = lsGet(NK.wait, {}), known = new Set(lsGet(NK.known, [])), unsubNotes = null, noteWarned = false;
+const saveNotesState = () => { lsSet(NK.wait, waiting); lsSet(NK.known, [...known]); };
+const notesCol = () => usersCol.doc(me.uid).collection('notes');
+function noteChanged(id) { waiting[id] = Date.now() + '-' + Math.random().toString(36).slice(2, 6); saveNotesState(); sendNote(id); }
+function sendNote(id) {
+  const F = window.__fcps; if (!F || !me || !isAdmin() || !fdb) return;
+  const stamp = waiting[id], n = F.S.notes.find(x => x.id === id);
+  setSync('saving'); inflight++;
+  (n ? notesCol().doc(id).set(JSON.parse(JSON.stringify(n))) : notesCol().doc(id).delete()).then(() => {
+    inflight--;
+    if (waiting[id] === stamp) { delete waiting[id]; if (n) known.add(id); else known.delete(id); saveNotesState(); }
+    setSync();
+  }, err => { inflight--; setSync(); noteError(err); });
+}
+function noteError(err) {
+  if (noteWarned) return; noteWarned = true;
+  toast(err && err.code === 'permission-denied' ? 'Notes are saved on this device but not syncing: publish the new Firebase rules.' : 'Notes could not sync yet. They are safe on this device.');
+}
+async function applyNotes(changes, serverIds) {
+  const F = window.__fcps, map = new Map(F.S.notes.map(n => [n.id, n])), puts = [], dels = [];
+  changes.forEach(c => {
+    if (waiting[c.id]) return;   /* this device has a newer change on its way */
+    if (c.type === 'removed') { if (map.delete(c.id)) dels.push(c.id); known.delete(c.id); return; }
+    known.add(c.id);
+    if (!same(map.get(c.id), c.data)) { map.set(c.id, c.data); puts.push(c.data); }
+  });
+  if (serverIds) [...map.keys()].forEach(id => { if (!waiting[id] && known.has(id) && !serverIds.has(id)) { map.delete(id); dels.push(id); known.delete(id); } });
+  saveNotesState();
+  if (puts.length || dels.length) {
+    const db = await openOwn();
+    await new Promise((res, rej) => {
+      const t = db.transaction('notes', 'readwrite'), os = t.objectStore('notes');
+      dels.forEach(id => os.delete(id)); puts.forEach(v => os.put(v));
+      t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error || new Error('write failed'));
+    });
+    F.S.notes = [...map.values()]; F.notesChanged();
+  }
+}
+function startNotes() {
+  if (unsubNotes || !isAdmin()) return;
+  let server = false;
+  unsubNotes = notesCol().onSnapshot({ includeMetadataChanges: true }, snap => {
+    const changes = [];
+    snap.docChanges().forEach(ch => { if (!ch.doc.metadata.hasPendingWrites) changes.push({ type: ch.type, id: ch.doc.id, data: ch.doc.data() }); });
+    const first = !server && !snap.metadata.fromCache;
+    if (first) server = true;
+    enqueue(async () => {
+      await applyNotes(changes, first ? new Set(snap.docs.map(d => d.id)) : null);
+      if (first) {   /* send whatever has not reached the server yet */
+        window.__fcps.S.notes.forEach(n => { if (!known.has(n.id) && !waiting[n.id]) waiting[n.id] = 'new'; });
+        saveNotesState(); Object.keys(waiting).forEach(sendNote);
+      }
+    });
+  }, err => { unsubNotes = null; noteError(err); });
+}
+function stopNotes() { if (unsubNotes) { unsubNotes(); unsubNotes = null; } }
+
 /* ============================== applying cloud changes to the app ============================== */
 function openOwn() {
   if (ownDb) return Promise.resolve(ownDb);
   return new Promise((res, rej) => {
-    const r = indexedDB.open('fcps-book', 2);
-    r.onupgradeneeded = () => { STORES.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); }); };
+    const r = indexedDB.open('fcps-book', 3);
+    r.onupgradeneeded = () => { STORES.concat('notes').forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); }); };
     r.onsuccess = () => { ownDb = r.result; ownDb.onversionchange = () => { ownDb.close(); ownDb = null; }; res(ownDb); };
     r.onerror = () => rej(r.error);
   });
@@ -223,7 +288,7 @@ function appReady() {
 function downloadBackup() {
   try {
     const S = window.__fcps.S;
-    const data = { app: 'fcps-book', version: 1, exportedAt: new Date().toISOString(), settings: { customTags: [] }, systems: S.systems, nodes: S.nodes, qas: S.qas, exams: S.exams };
+    const data = { app: 'fcps-book', version: 1, exportedAt: new Date().toISOString(), settings: { customTags: [] }, systems: S.systems, nodes: S.nodes, qas: S.qas, exams: S.exams, notes: S.notes };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     a.download = `fcps-book-device-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -234,11 +299,12 @@ function downloadBackup() {
 async function wipeLocal() {
   const F = window.__fcps, db = await openOwn();
   await new Promise((res, rej) => {
-    const t = db.transaction(STORES, 'readwrite');
-    STORES.forEach(s => t.objectStore(s).clear());
+    const t = db.transaction(STORES.concat('notes'), 'readwrite');
+    STORES.concat('notes').forEach(s => t.objectStore(s).clear());
     t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error);
   });
-  STORES.forEach(s => { F.S[s] = []; });
+  STORES.concat('notes').forEach(s => { F.S[s] = []; });
+  waiting = {}; known = new Set(); saveNotesState();
   hidden = new Set(); saveHidden(); stash.clear();
   reindexIX(F);
   if (location.hash && location.hash !== '#/') location.hash = '#/';
@@ -249,7 +315,7 @@ async function ownerCheck() {
   const F = window.__fcps; if (!F) return;
   const owner = lsGet(K.owner, null);
   if (owner && owner !== me.uid) {
-    if (STORES.some(s => F.S[s].length)) { downloadBackup(); toast('Another account used this browser. Its book was saved to a backup file and cleared.'); }
+    if (STORES.concat('notes').some(s => F.S[s].length)) { downloadBackup(); toast('Another account used this browser. Its book was saved to a backup file and cleared.'); }
     await wipeLocal();
   }
   lsSet(K.owner, me.uid);
@@ -293,14 +359,14 @@ async function enterApp() {
   await appReady();
   try { await ownerCheck(); } catch (e) {}
   if (!entered) return;
-  startContent(); startUsers(); mountBtn(); updateBtn(); hideGate();
+  startContent(); startUsers(); startNotes(); mountBtn(); updateBtn(); hideGate();
   if (me && me.role !== 'admin' && me.expiresAt && daysLeft(me.expiresAt) <= 14 && !warned) {
     warned = true; const n = daysLeft(me.expiresAt);
     toast(`Your subscription ends in ${n} day${n === 1 ? '' : 's'}. Contact the admin to renew.`);
   }
 }
 function leaveApp() {
-  entered = false; stopContent(); stopUsers(); lastDocs.clear();
+  entered = false; stopContent(); stopUsers(); stopNotes(); lastDocs.clear();
   const b = $('#cloudBtn'); if (b) b.remove();
 }
 
@@ -320,6 +386,7 @@ function handleUserDoc(snap) {
   const d = snap.data();
   me = { uid: u.uid, email: u.email || d.email || '', name: d.name || '', role: d.role === 'admin' ? 'admin' : 'user', status: d.status || 'pending', deviceId: d.deviceId || '',
     plan: d.plan || '', expiresAt: Number(d.expiresAt) || 0 };
+  if (document.body.classList.contains('member') !== (me.role !== 'admin')) { document.body.classList.toggle('member', me.role !== 'admin'); scheduleRender(); }
   lsSet(K.session, { uid: me.uid, email: me.email, role: me.role, status: me.status, plan: me.plan, expiresAt: me.expiresAt });
   route();
   updateBtn();
@@ -360,6 +427,7 @@ function watchUser(user) {
     const s = lsGet(K.session, null);
     if (!gotUserDoc && s && s.uid === user.uid && s.status === 'approved') {
       me = { uid: s.uid, email: s.email, name: '', role: s.role === 'admin' ? 'admin' : 'user', status: 'approved', deviceId: DEV, plan: s.plan || '', expiresAt: Number(s.expiresAt) || 0 };
+      document.body.classList.toggle('member', me.role !== 'admin'); scheduleRender();
       setSync('offline'); route();
     }
   }, 5000);
