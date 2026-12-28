@@ -3285,9 +3285,11 @@ function peekLinks(value, from) {
 
 /* where the reader was, so that "Back" returns to the very same line */
 let trail = [], goingBack = null;
+/* boxes between the link and the page that scroll on their own (flashcard answer, wide table, note card) */
+function parentsOf(link) { const out = []; for (let x = link.parentElement; x && x.id !== 'main'; x = x.parentElement) out.push(x); return out; }
 function placeNow(link) {
   const main = $('#main'), links = $$('.qlink', main), at = link ? links.indexOf(link) : -1;
-  return { hash: location.hash || '#/', top: main.scrollTop, winTop: window.scrollY, at, y: at > -1 ? link.getBoundingClientRect().top : 0, closed: [...collapsed], cards: FC ? Object.assign({}, FC, { queue: FC.queue.slice() }) : null };
+  return { hash: location.hash || '#/', top: main.scrollTop, winTop: window.scrollY, at, y: at > -1 ? link.getBoundingClientRect().top : 0, closed: [...collapsed], cards: FC ? Object.assign({}, FC, { queue: FC.queue.slice() }) : null, inner: at > -1 ? parentsOf(link).map(x => [x.scrollTop, x.scrollLeft]) : [] };
 }
 function openLinked(t, place) {
   trail.push(place || placeNow(null));
@@ -3302,7 +3304,9 @@ function restorePlace(p) {
   const main = $('#main'), put = () => {
     main.scrollTop = p.top; window.scrollTo(0, p.winTop);
     const link = p.at > -1 && $$('.qlink', main)[p.at];
-    if (link) main.scrollTop += link.getBoundingClientRect().top - p.y;
+    if (!link) return;
+    parentsOf(link).forEach((x, i) => { const s = p.inner[i]; if (s && (s[0] || s[1])) { x.scrollTop = s[0]; x.scrollLeft = s[1]; } });
+    main.scrollTop += link.getBoundingClientRect().top - p.y;
   };
   put(); requestAnimationFrame(put);
 }
