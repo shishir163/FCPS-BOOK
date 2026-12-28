@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.0';
+const APP_VERSION = 'Phase 5.1';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2035,6 +2035,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Line</span><input type="color" class="bsw" data-bline value="#C9A227" title="Line colour" aria-label="Line colour">
       <select data-bls aria-label="Line style"><option value="bd-solid">Solid</option><option value="bd-dash">Dashed</option><option value="bd-none">No line</option></select>
       <span class="lbl">Place</span>${[['pos-free', 'Free'], ['pos-l', 'Left'], ['pos-c', 'Centre'], ['pos-r', 'Right']].map(([k, l]) => `<button type="button" class="tact" data-bx="${k}">${l}</button>`).join('')}
+      <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Click to place</button>
       ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
@@ -2042,7 +2043,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       ${[['fig-l', 'Left side'], ['fig-c', 'Centre'], ['fig-r', 'Right side'], ['up', 'Move up'], ['down', 'Move down'], ['after', 'Write below'], ['del', 'Delete figure']].map(([k, l]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-f="${k}">${l}</button>`).join('')}
     </div>
     </div>
-    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div><div class="boxui" hidden><span class="boxmove" title="Drag to move">✥</span><span class="boxsize" title="Drag to resize"></span></div></div>
+    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div><div class="boxui" hidden><span class="boxmove" title="Drag to move">✥ Move</span><span class="boxsize" title="Drag to resize"></span></div></div>
     </div>
     <div class="symbox" role="dialog" aria-label="Symbols" hidden>
       <div class="sym-top"><input type="search" class="sym-q" placeholder="Search: heart, tick, drug, plus…" aria-label="Search symbols"><button type="button" class="btn small" data-symx>Close</button></div>
@@ -2167,27 +2168,55 @@ function openEditor(nodeId, qa, kind, ctx) {
   const chooseBox = b => { if (b !== box) box = b; showBox(); };
   const setBox = (b, vals) => { Object.entries(vals).forEach(([k, v]) => b.setAttribute('data-' + k, Math.round(v * 10) / 10)); paint(ed.parentNode); showBox(); };
   const swapClass = (b, list, c) => { b.classList.remove(...list); b.classList.add(c); };
-  /* the first clear spot under everything already written */
-  const clearY = () => {
-    const c = contentBox(); let low = 0;
-    Array.from(ed.children).forEach(k => { if (k.offsetHeight && (k.textContent.trim() || k.matches('.tbox,table') || k.querySelector('img'))) low = Math.max(low, k.offsetTop - (k.offsetParent === ed ? 0 : ed.offsetTop) + k.offsetHeight - c.pt); });
-    return low ? low + 12 : 0;
+  /* the part of the editor that can be seen: below the sticky toolbars */
+  const seen = () => { const r = scroller.getBoundingClientRect(), bars = $('.ed-bars', d); return { top: Math.max(r.top, bars ? bars.getBoundingClientRect().bottom : r.top), bottom: r.bottom }; };
+  /* a new box appears at the cursor, on top of the writing if need be; with no cursor, in the middle of what is on screen */
+  const spotForNew = () => {
+    const c = contentBox(), er = ed.getBoundingClientRect(), v = seen(), w = 40;
+    let x = null, y = null, block = null;
+    if (saved && ed.contains(saved.startContainer)) {
+      const n = saved.startContainer, el = n === ed ? ed.childNodes[saved.startOffset] || ed.lastElementChild : n.nodeType === 1 ? n : n.parentNode;
+      const r = saved.getClientRects()[0] || (el && el.getBoundingClientRect && el.getBoundingClientRect());
+      if (r && r.top >= v.top - 4 && r.top <= v.bottom - 20) { x = r.left - er.left - c.pl; y = r.top - er.top - c.pt; }
+      block = el; while (block && block !== ed && block.parentNode !== ed) block = block.parentNode;
+    }
+    if (y === null) y = Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt);
+    return { x: Math.min(100 - w, Math.max(0, (x || 0) * 100 / c.w)), y: Math.max(0, y), w, block: block === ed ? null : block };
   };
   const addBox = () => {
     if (cur !== ed) { cur = ed; saved = null; }
+    const at = spotForNew();
     let b;
     withSel(() => {
       if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>';
-      const y = clearY();
       b = document.createElement('div'); b.className = 'tbox sh-round pos-free bd-solid';
-      [['x', 0], ['y', y], ['w', 40], ['h', 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      [['x', Math.round(at.x * 10) / 10], ['y', Math.round(at.y)], ['w', at.w], ['h', 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
       b.style.backgroundColor = '#FFF3B0'; b.style.borderColor = '#C9A227'; b.innerHTML = '<p><br></p>';
-      ed.appendChild(b); paint(ed.parentNode); cursorIn(b.firstChild);
+      if (at.block && ed.contains(at.block)) at.block.after(b); else ed.appendChild(b);
+      paint(ed.parentNode); cursorIn(b.firstChild);
     });
     box = b; showBox(); b.scrollIntoView({ block: 'nearest' });
   };
+  /* put a box where the pointer is: (dx, dy) is the point of the box that was taken hold of */
+  const moveTo = (b, px, py, dx, dy) => {
+    const c = contentBox(), er = ed.getBoundingClientRect(), w = b.offsetWidth * 100 / c.w;
+    swapClass(b, BOX_PLACES, 'pos-free');
+    setBox(b, { x: Math.min(100 - Math.min(w, 95), Math.max(0, (px - dx - er.left - c.pl) * 100 / c.w)), y: Math.max(0, py - dy - er.top - c.pt), w });
+  };
+  /* "Place": press it, scroll anywhere, then click the spot */
+  let placing = null;
+  const setPlacing = b => { placing = b; ed.classList.toggle('placing', !!b); $$('[data-bx="place"]', boxbar).forEach(x => x.classList.toggle('on', !!b)); };
+  ed.addEventListener('pointerdown', e => {
+    if (!placing) return;
+    const b = placing; e.preventDefault(); e.stopImmediatePropagation();
+    setPlacing(null);
+    if (!ed.contains(b)) return;
+    const r = b.getBoundingClientRect(), px = e.clientX, py = e.clientY;
+    cur = ed; record(false, ed); chooseBox(b); moveTo(b, px, py, r.width / 2, Math.min(24, r.height / 2)); record(false, ed);
+    getSelection().removeAllRanges(); saved = null;
+  }, true);
   const boxDo = fn => { if (!box) return; cur = ed; record(false, ed); fn(box); paint(ed.parentNode); record(false, ed); showBox(); };
-  const boxAct = op => boxDo(b => {
+  const boxAct = op => op === 'place' ? setPlacing(placing ? null : box) : boxDo(b => {
     const w = boxNum(b, 'w', 8, 100, 40), h = boxNum(b, 'h', 30, 2000, 60);
     if (BOX_PLACES.includes(op)) {
       if (op === 'pos-free' && pickClass(b, BOX_PLACES) !== 'pos-free') { const c = contentBox(), y = Math.max(0, b.offsetTop - c.pt); setBox(b, { x: Math.min(100 - w, Math.max(0, (b.offsetLeft - c.pl) * 100 / c.w)), y }); }
@@ -2213,31 +2242,54 @@ function openEditor(nodeId, qa, kind, ctx) {
     else if (t.matches('[data-bfillc]')) boxDo(b => { b.style.backgroundColor = t.value; });
     else if (t.matches('[data-bline]')) boxDo(b => { b.style.borderColor = t.value; });
   });
-  /* drag: the round grip or the box's own edge moves it, the corner dot resizes it */
-  const dragBox = (e, b, mode) => {
-    e.preventDefault(); record(false, ed);
-    const c = contentBox(), x0 = e.clientX, y0 = e.clientY;
-    const w0 = b.offsetWidth * 100 / c.w, h0 = b.offsetHeight, bx = Math.max(0, (b.offsetLeft - c.pl) * 100 / c.w), by = Math.max(0, b.offsetTop - c.pt);
-    let moved = false;
-    const move = m => {
-      const dx = (m.clientX - x0) * 100 / c.w, dy = m.clientY - y0;
-      if (!moved && Math.abs(m.clientX - x0) < 3 && Math.abs(dy) < 3) return;
-      moved = true;
-      if (mode === 'size') setBox(b, { w: Math.min(100, Math.max(8, w0 + dx)), h: Math.max(30, h0 + dy) });
-      else {
-        if (!isFree(b) && pickClass(b, BOX_PLACES) === 'pos-free') return;   /* narrow screen: boxes are stacked */
-        swapClass(b, BOX_PLACES, 'pos-free');
-        setBox(b, { x: Math.min(100 - Math.min(w0, 95), Math.max(0, bx + dx)), y: Math.max(0, by + dy), w: w0 });
-      }
+  /* drag: the box follows the pointer, and the page scrolls by itself near the top or bottom edge */
+  const dragBox = (e, b, mode, grab, onTap) => {
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, r0 = grab || b.getBoundingClientRect(), dx = x0 - r0.left, dy = y0 - r0.top;
+    const w0 = b.offsetWidth, h0 = b.offsetHeight;
+    let px = x0, py = y0, moved = false, frame = 0;
+    const apply = () => {
+      const c = contentBox();
+      if (mode === 'size') setBox(b, { w: Math.min(100, Math.max(8, (w0 + px - x0) * 100 / c.w)), h: Math.max(30, h0 + py - y0) });
+      else if (isFree(b) || pickClass(b, BOX_PLACES) !== 'pos-free') moveTo(b, px, py, dx, dy);   /* narrow screen: boxes are stacked */
     };
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); record(false, ed); showBox(); };
+    const edge = () => {
+      const v = seen(), over = py > v.bottom - 50 ? py - (v.bottom - 50) : py < v.top + 40 ? py - (v.top + 40) : 0;
+      if (over) { const was = scroller.scrollTop; scroller.scrollTop += Math.max(-28, Math.min(28, over / 2)); if (scroller.scrollTop !== was) apply(); }
+      frame = requestAnimationFrame(edge);
+    };
+    const move = m => {
+      px = m.clientX; py = m.clientY;
+      if (!moved && Math.abs(px - x0) < 4 && Math.abs(py - y0) < 4) return;
+      if (!moved) { moved = true; record(false, ed); getSelection().removeAllRanges(); saved = null; ed.classList.add('dragging'); frame = requestAnimationFrame(edge); }
+      apply();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      cancelAnimationFrame(frame); ed.classList.remove('dragging');
+      if (moved) { record(false, ed); showBox(); } else if (onTap) onTap();
+    };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   $('.boxmove', d).addEventListener('pointerdown', e => { if (box) dragBox(e, box, 'move'); });
   $('.boxsize', d).addEventListener('pointerdown', e => { if (box) dragBox(e, box, 'size'); });
+  const caretAt = (x, y, b) => {
+    let r = null;
+    if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+    else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
+    ed.focus({ preventScroll: true });
+    if (r && b.contains(r.startContainer)) { r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    else cursorIn(b.querySelector('p,li,td') || b);
+  };
   ed.addEventListener('pointerdown', e => {
-    const t = e.target;
-    if (t.classList && t.classList.contains('tbox')) { chooseBox(t); if (isFree(t) && !e.button) { cur = ed; cursorIn(t.querySelector('p') || t); dragBox(e, t, 'move'); } }
+    const b = boxAt(e.target); if (!b || e.button) return;
+    const rect = b.getBoundingClientRect();   /* read first: opening the box bar pushes the page down */
+    const s = getSelection(), typing = s.rangeCount && b.contains(s.anchorNode) && (b.textContent.trim() || b.querySelector('img,table'));
+    chooseBox(b); cur = ed;
+    /* while the words of a box are being typed or selected, only its edge and the Move tab drag it */
+    if (e.pointerType === 'touch' || !isFree(b) || (typing && e.target !== b)) return;
+    const x = e.clientX, y = e.clientY;
+    dragBox(e, b, 'move', rect, () => caretAt(x, y, b));
   });
   ed.addEventListener('click', e => chooseBox(boxAt(e.target)));
   ed.addEventListener('input', () => { if (ed.querySelector('.tbox')) placeBoxes(ed.parentNode); showBox(); });

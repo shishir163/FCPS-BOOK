@@ -693,3 +693,10 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .boxbar .bsw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); flex: none; font-size: 11px; color: var(--ink); }
 .boxbar input.bsw { border-radius: 5px; width: 26px; }
 .boxbar .tact.on { background: var(--accent); color: var(--accent-ink); }
+
+/* ---------- moving boxes (5.1) ---------- */
+.boxmove { left: -6px; top: -24px; width: auto; height: 24px; padding: 0 12px; border-radius: 8px; display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.has-tbox > .tbox.pos-free { cursor: move; }
+.has-tbox > .tbox.pos-free p, .has-tbox > .tbox.pos-free li { cursor: text; }
+.editable.dragging, .editable.dragging * { cursor: move !important; user-select: none; -webkit-user-select: none; }
+.editable.placing, .editable.placing * { cursor: crosshair !important; }
