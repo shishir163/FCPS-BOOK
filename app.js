@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.1';
+const APP_VERSION = 'Phase 5.1.1';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2180,7 +2180,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       if (r && r.top >= v.top - 4 && r.top <= v.bottom - 20) { x = r.left - er.left - c.pl; y = r.top - er.top - c.pt; }
       block = el; while (block && block !== ed && block.parentNode !== ed) block = block.parentNode;
     }
-    if (y === null) y = Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt);
+    if (y === null) y = ed.textContent.trim() ? Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt) : 0;
     return { x: Math.min(100 - w, Math.max(0, (x || 0) * 100 / c.w)), y: Math.max(0, y), w, block: block === ed ? null : block };
   };
   const addBox = () => {
@@ -2213,7 +2213,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (!ed.contains(b)) return;
     const r = b.getBoundingClientRect(), px = e.clientX, py = e.clientY;
     cur = ed; record(false, ed); chooseBox(b); moveTo(b, px, py, r.width / 2, Math.min(24, r.height / 2)); record(false, ed);
-    getSelection().removeAllRanges(); saved = null;
+    hold(b);
   }, true);
   const boxDo = fn => { if (!box) return; cur = ed; record(false, ed); fn(box); paint(ed.parentNode); record(false, ed); showBox(); };
   const boxAct = op => op === 'place' ? setPlacing(placing ? null : box) : boxDo(b => {
@@ -2242,6 +2242,10 @@ function openEditor(nodeId, qa, kind, ctx) {
     else if (t.matches('[data-bfillc]')) boxDo(b => { b.style.backgroundColor = t.value; });
     else if (t.matches('[data-bline]')) boxDo(b => { b.style.borderColor = t.value; });
   });
+  /* a box just moved stays chosen, and can be taken hold of again anywhere on it */
+  let held = null;
+  const hold = b => { held = b; box = b; cur = ed; ed.focus({ preventScroll: true }); cursorIn(b.querySelector('p,li,td') || b); saved = getSelection().getRangeAt(0).cloneRange(); showBox(); };
+  ed.addEventListener('input', () => { held = null; });
   /* drag: the box follows the pointer, and the page scrolls by itself near the top or bottom edge */
   const dragBox = (e, b, mode, grab, onTap) => {
     e.preventDefault();
@@ -2261,13 +2265,13 @@ function openEditor(nodeId, qa, kind, ctx) {
     const move = m => {
       px = m.clientX; py = m.clientY;
       if (!moved && Math.abs(px - x0) < 4 && Math.abs(py - y0) < 4) return;
-      if (!moved) { moved = true; record(false, ed); getSelection().removeAllRanges(); saved = null; ed.classList.add('dragging'); frame = requestAnimationFrame(edge); }
+      if (!moved) { moved = true; record(false, ed); ed.classList.add('dragging'); frame = requestAnimationFrame(edge); }
       apply();
     };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       cancelAnimationFrame(frame); ed.classList.remove('dragging');
-      if (moved) { record(false, ed); showBox(); } else if (onTap) onTap();
+      if (moved) { record(false, ed); hold(b); } else if (onTap) onTap();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
@@ -2284,12 +2288,12 @@ function openEditor(nodeId, qa, kind, ctx) {
   ed.addEventListener('pointerdown', e => {
     const b = boxAt(e.target); if (!b || e.button) return;
     const rect = b.getBoundingClientRect();   /* read first: opening the box bar pushes the page down */
-    const s = getSelection(), typing = s.rangeCount && b.contains(s.anchorNode) && (b.textContent.trim() || b.querySelector('img,table'));
+    const s = getSelection(), typing = held !== b && s.rangeCount && b.contains(s.anchorNode) && (b.textContent.trim() || b.querySelector('img,table'));
     chooseBox(b); cur = ed;
     /* while the words of a box are being typed or selected, only its edge and the Move tab drag it */
     if (e.pointerType === 'touch' || !isFree(b) || (typing && e.target !== b)) return;
     const x = e.clientX, y = e.clientY;
-    dragBox(e, b, 'move', rect, () => caretAt(x, y, b));
+    dragBox(e, b, 'move', rect, () => { held = null; caretAt(x, y, b); });
   });
   ed.addEventListener('click', e => chooseBox(boxAt(e.target)));
   ed.addEventListener('input', () => { if (ed.querySelector('.tbox')) placeBoxes(ed.parentNode); showBox(); });
