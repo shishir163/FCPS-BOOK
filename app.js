@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.2';
+const APP_VERSION = 'Phase 5.3';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2079,7 +2079,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); if (el === ed) { box = null; boxbar.hidden = boxui.hidden = true; paint(ed.parentNode); } caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -2151,64 +2151,67 @@ function openEditor(nodeId, qa, kind, ctx) {
 
   /* text boxes */
   const boxbar = $('.boxbar', d), boxui = $('.boxui', d);
-  let box = null;
-  const boxAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), b = el && el.closest('.tbox'); return b && ed.contains(b) ? b : null; };
+  let box = null, rt = ed;   /* rt: the field (question or answer) whose box is being worked on */
+  const rootOf = n => eq.contains(n) ? eq : ed;
+  const boxAt = n => { const el = n && (n.nodeType === 1 ? n : n.parentNode), b = el && el.closest('.tbox'); return b && (ed.contains(b) || eq.contains(b)) ? b : null; };
   const isFree = b => getComputedStyle(b).position === 'absolute';
-  const contentBox = () => { const cs = getComputedStyle(ed), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop); return { pl, pt, w: ed.clientWidth - pl - parseFloat(cs.paddingRight) }; };
+  const contentBox = () => { const cs = getComputedStyle(rt), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop); return { pl, pt, w: rt.clientWidth - pl - parseFloat(cs.paddingRight) }; };
   const showBox = () => {
-    if (box && !ed.contains(box)) box = null;
+    if (box && !ed.contains(box) && !eq.contains(box)) box = null;
     boxbar.hidden = !box; boxui.hidden = !box;
     if (!box) return;
+    rt = rootOf(box);
+    if (boxui.parentNode !== rt.parentNode) rt.parentNode.appendChild(boxui);
     $('[data-bsh]', boxbar).value = pickClass(box, BOX_SHAPES.map(x => x[0]));
     $('[data-bls]', boxbar).value = pickClass(box, BOX_LINES);
     $$('[data-bx^="pos-"]', boxbar).forEach(b => b.classList.toggle('on', b.dataset.bx === pickClass(box, BOX_PLACES)));
-    const w = ed.parentNode.getBoundingClientRect(), r = box.getBoundingClientRect();
+    const w = rt.parentNode.getBoundingClientRect(), r = box.getBoundingClientRect();
     Object.assign(boxui.style, { left: r.left - w.left + 'px', top: r.top - w.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   };
   const chooseBox = b => { if (b !== box) box = b; showBox(); };
-  const setBox = (b, vals) => { Object.entries(vals).forEach(([k, v]) => b.setAttribute('data-' + k, Math.round(v * 10) / 10)); paint(ed.parentNode); showBox(); };
+  const setBox = (b, vals) => { Object.entries(vals).forEach(([k, v]) => b.setAttribute('data-' + k, Math.round(v * 10) / 10)); paint(rt.parentNode); showBox(); };
   const swapClass = (b, list, c) => { b.classList.remove(...list); b.classList.add(c); };
   /* the part of the editor that can be seen: below the sticky toolbars */
   const seen = () => { const r = scroller.getBoundingClientRect(), bars = $('.ed-bars', d); return { top: Math.max(r.top, bars ? bars.getBoundingClientRect().bottom : r.top), bottom: r.bottom }; };
   /* a new box appears at the cursor, on top of the writing if need be; with no cursor, in the middle of what is on screen */
   const spotForNew = () => {
-    const c = contentBox(), er = ed.getBoundingClientRect(), v = seen(), w = 40;
+    const c = contentBox(), er = rt.getBoundingClientRect(), v = seen(), w = 40;
     let x = null, y = null, block = null;
-    if (saved && ed.contains(saved.startContainer)) {
-      const n = saved.startContainer, el = n === ed ? ed.childNodes[saved.startOffset] || ed.lastElementChild : n.nodeType === 1 ? n : n.parentNode;
+    if (saved && rt.contains(saved.startContainer)) {
+      const n = saved.startContainer, el = n === rt ? rt.childNodes[saved.startOffset] || rt.lastElementChild : n.nodeType === 1 ? n : n.parentNode;
       const r = saved.getClientRects()[0] || (el && el.getBoundingClientRect && el.getBoundingClientRect());
       if (r && r.top >= v.top - 4 && r.top <= v.bottom - 20) { x = r.left - er.left - c.pl; y = r.top - er.top - c.pt; }
-      block = el; while (block && block !== ed && block.parentNode !== ed) block = block.parentNode;
+      block = el; while (block && block !== rt && block.parentNode !== rt) block = block.parentNode;
     }
-    if (y === null) y = ed.textContent.trim() ? Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt) : 0;
-    return { x: Math.min(100 - w, Math.max(0, (x || 0) * 100 / c.w)), y: Math.max(0, y), w, block: block === ed ? null : block };
+    if (y === null) y = rt.textContent.trim() ? Math.max(0, (v.top + v.bottom) / 2 - 40 - er.top - c.pt) : 0;
+    return { x: Math.min(100 - w, Math.max(0, (x || 0) * 100 / c.w)), y: Math.max(0, y), w, block: block === rt ? null : block };
   };
   /* writing that is selected goes into a box, standing where the writing was */
   const boxText = () => {
-    const r = saved.cloneRange(), topOfEd = n => { while (n && n.parentNode !== ed) n = n.parentNode; return n; };
-    if (r.startContainer === ed) { const n = ed.childNodes[r.startOffset]; if (n) r.setStart(n, 0); }
-    if (r.endContainer === ed) { const n = ed.childNodes[r.endOffset - 1]; if (n) r.setEnd(n, n.nodeType === 3 ? n.length : n.childNodes.length); }
+    const r = saved.cloneRange(), topOfEd = n => { while (n && n.parentNode !== rt) n = n.parentNode; return n; };
+    if (r.startContainer === rt) { const n = rt.childNodes[r.startOffset]; if (n) r.setStart(n, 0); }
+    if (r.endContainer === rt) { const n = rt.childNodes[r.endOffset - 1]; if (n) r.setEnd(n, n.nodeType === 3 ? n.length : n.childNodes.length); }
     if (boxAt(r.startContainer) || boxAt(r.endContainer)) return toast('This writing is already in a box');
-    const near = (n, q) => { const el = n.nodeType === 1 ? n : n.parentNode, c = el.closest(q); return c && ed.contains(c) ? c : null; };
+    const near = (n, q) => { const el = n.nodeType === 1 ? n : n.parentNode, c = el.closest(q); return c && rt.contains(c) ? c : null; };
     const c1 = near(r.startContainer, 'td,th'), c2 = near(r.endContainer, 'td,th');
     if (c1 && c1 === c2) return toast('For a table, select the whole table first');
     const t1 = near(r.startContainer, 'table'), t2 = near(r.endContainer, 'table');
     if (t1) r.setStartBefore(t1); if (t2) r.setEndAfter(t2);
-    const first = r.startContainer === ed ? ed.childNodes[r.startOffset] : topOfEd(r.startContainer);
-    const last = r.endContainer === ed ? ed.childNodes[r.endOffset - 1] : topOfEd(r.endContainer);
+    const first = r.startContainer === rt ? rt.childNodes[r.startOffset] : topOfEd(r.startContainer);
+    const last = r.endContainer === rt ? rt.childNodes[r.endOffset - 1] : topOfEd(r.endContainer);
     if (!first || !last) return;
     /* a part of the page, still wrapped in its line, list and colour */
     const piece = (a, ao, z, zo) => {
       const x = document.createRange(); x.setStart(a, ao); x.setEnd(z, zo);
       let f = x.cloneContents();
-      for (let n = x.commonAncestorContainer; n !== ed; n = n.parentNode) if (n.nodeType === 1) { const w = n.cloneNode(false); w.appendChild(f); f = document.createDocumentFragment(); f.appendChild(w); }
+      for (let n = x.commonAncestorContainer; n !== rt; n = n.parentNode) if (n.nodeType === 1) { const w = n.cloneNode(false); w.appendChild(f); f = document.createDocumentFragment(); f.appendChild(w); }
       const hold = document.createElement('div'); hold.appendChild(f);
       Array.from(hold.querySelectorAll('p,li,ul,ol,h3,h4,blockquote,span,b,i,u,s')).reverse().forEach(el => { if (!el.textContent && !el.querySelector('img,br,table')) el.remove(); });
       return hold;
     };
     const full = h => !!h.textContent.trim() || !!h.querySelector('img,table,.tbox');
-    const i = Array.prototype.indexOf.call(ed.childNodes, first), j = Array.prototype.indexOf.call(ed.childNodes, last) + 1;
-    const head = piece(ed, i, r.startContainer, r.startOffset), mid = piece(r.startContainer, r.startOffset, r.endContainer, r.endOffset), tail = piece(r.endContainer, r.endOffset, ed, j);
+    const i = Array.prototype.indexOf.call(rt.childNodes, first), j = Array.prototype.indexOf.call(rt.childNodes, last) + 1;
+    const head = piece(rt, i, r.startContainer, r.startOffset), mid = piece(r.startContainer, r.startOffset, r.endContainer, r.endOffset), tail = piece(r.endContainer, r.endOffset, rt, j);
     if (!full(mid)) return toast('Select some writing first');
     let b;
     withSel(() => {
@@ -2223,11 +2226,11 @@ function openEditor(nodeId, qa, kind, ctx) {
         if (!line) { if (!n.textContent.trim() && n.nodeName !== 'IMG') return; line = document.createElement('p'); b.appendChild(line); }
         line.appendChild(n);
       });
-      const old = Array.from(ed.childNodes).slice(i, j), at = old[old.length - 1].nextSibling;
+      const old = Array.from(rt.childNodes).slice(i, j), at = old[old.length - 1].nextSibling;
       old.forEach(n => n.remove());
-      [...(full(head) ? head.childNodes : []), b, ...others, ...(full(tail) ? tail.childNodes : [])].forEach(n => ed.insertBefore(n, at));
-      if (!b.nextElementSibling) { const p = document.createElement('p'); p.innerHTML = '<br>'; ed.appendChild(p); }
-      paint(ed.parentNode);
+      [...(full(head) ? head.childNodes : []), b, ...others, ...(full(tail) ? tail.childNodes : [])].forEach(n => rt.insertBefore(n, at));
+      if (!b.nextElementSibling) { const p = document.createElement('p'); p.innerHTML = '<br>'; rt.appendChild(p); }
+      paint(rt.parentNode);
       /* as wide as its longest line, so it can be carried elsewhere easily */
       if (!b.querySelector('table,img')) {
         const x = document.createRange(), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), rs = [];
@@ -2241,45 +2244,38 @@ function openEditor(nodeId, qa, kind, ctx) {
   /* take the box away and leave its writing */
   const unbox = b => {
     const free = pickClass(b, BOX_PLACES) === 'pos-free' && isFree(b), top = b.getBoundingClientRect().top;
-    const before = free ? Array.from(ed.children).find(k => k !== b && !k.classList.contains('tbox') && k.getBoundingClientRect().top >= top) || null : b.nextSibling;
+    const before = free ? Array.from(rt.children).find(k => k !== b && !k.classList.contains('tbox') && k.getBoundingClientRect().top >= top) || null : b.nextSibling;
     const kids = Array.from(b.childNodes);
     b.remove();
-    kids.forEach(n => ed.insertBefore(n, before));
+    kids.forEach(n => rt.insertBefore(n, before));
   };
   const addBox = () => {
-    if (cur === ed && saved && !saved.collapsed && ed.contains(saved.commonAncestorContainer) && (saved.toString().trim() || saved.cloneContents().querySelector('img'))) return boxText();
-    if (cur !== ed) { cur = ed; saved = null; }
+    rt = cur;
+    if (saved && !rt.contains(saved.commonAncestorContainer)) saved = null;
+    if (saved && !saved.collapsed && (saved.toString().trim() || saved.cloneContents().querySelector('img'))) return boxText();
     const at = spotForNew();
+    const inLine = rt === eq;   /* in the question a new box takes its own room, so it covers nothing */
     let b;
     withSel(() => {
-      if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>';
-      b = document.createElement('div'); b.className = 'tbox sh-round pos-free bd-solid';
-      [['x', Math.round(at.x * 10) / 10], ['y', Math.round(at.y)], ['w', at.w], ['h', 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      if (!rt.firstElementChild) rt.innerHTML = '<p><br></p>';
+      b = document.createElement('div'); b.className = `tbox sh-round ${inLine ? 'pos-in' : 'pos-free'} bd-solid`;
+      [['x', Math.round(at.x * 10) / 10], ['y', Math.round(at.y)], ['w', at.w], ['h', inLine ? 36 : 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
       b.style.backgroundColor = '#FFF3B0'; b.style.borderColor = '#C9A227'; b.innerHTML = '<p><br></p>';
-      if (at.block && ed.contains(at.block)) at.block.after(b); else ed.appendChild(b);
-      paint(ed.parentNode); cursorIn(b.firstChild);
+      if (at.block && rt.contains(at.block)) at.block.after(b); else rt.appendChild(b);
+      paint(rt.parentNode); cursorIn(b.firstChild);
     });
-    box = b; showBox(); b.scrollIntoView({ block: 'nearest' });
+    box = held = b; showBox(); b.scrollIntoView({ block: 'nearest' });
   };
   /* put a box where the pointer is: (dx, dy) is the point of the box that was taken hold of */
   const moveTo = (b, px, py, dx, dy) => {
-    const c = contentBox(), er = ed.getBoundingClientRect(), w = b.offsetWidth * 100 / c.w;
+    const c = contentBox(), er = rt.getBoundingClientRect(), w = b.offsetWidth * 100 / c.w;
     swapClass(b, BOX_PLACES, 'pos-free');
     setBox(b, { x: Math.min(100 - Math.min(w, 95), Math.max(0, (px - dx - er.left - c.pl) * 100 / c.w)), y: Math.max(0, py - dy - er.top - c.pt), w });
   };
   /* "Place": press it, scroll anywhere, then click the spot */
   let placing = null;
-  const setPlacing = b => { placing = b; ed.classList.toggle('placing', !!b); $$('[data-bx="place"]', boxbar).forEach(x => x.classList.toggle('on', !!b)); };
-  ed.addEventListener('pointerdown', e => {
-    if (!placing) return;
-    const b = placing; e.preventDefault(); e.stopImmediatePropagation();
-    setPlacing(null);
-    if (!ed.contains(b)) return;
-    const r = b.getBoundingClientRect(), px = e.clientX, py = e.clientY;
-    cur = ed; record(false, ed); chooseBox(b); moveTo(b, px, py, r.width / 2, Math.min(24, r.height / 2)); record(false, ed);
-    hold(b);
-  }, true);
-  const boxDo = fn => { if (!box) return; cur = ed; record(false, ed); fn(box); paint(ed.parentNode); record(false, ed); showBox(); };
+  const setPlacing = b => { placing = b; rt.classList.toggle('placing', !!b); $$('[data-bx="place"]', boxbar).forEach(x => x.classList.toggle('on', !!b)); };
+  const boxDo = fn => { if (!box) return; cur = rt; record(false, rt); fn(box); paint(rt.parentNode); record(false, rt); showBox(); };
   const boxAct = op => op === 'place' ? setPlacing(placing ? null : box) : boxDo(b => {
     const w = boxNum(b, 'w', 8, 100, 40), h = boxNum(b, 'h', 30, 2000, 60);
     if (BOX_PLACES.includes(op)) {
@@ -2291,9 +2287,9 @@ function openEditor(nodeId, qa, kind, ctx) {
       else if (op === 'up' && b.previousElementSibling) b.previousElementSibling.before(b);
       else if (op === 'down' && b.nextElementSibling) b.nextElementSibling.after(b);
     } else if (op === 'copy') { const n = b.cloneNode(true); b.after(n); setBox(n, { y: boxNum(b, 'y', 0, 20000, 0) + 24, x: Math.min(100 - w, boxNum(b, 'x', 0, 95, 0) + 4) }); box = n; }
-    else if (op === 'write') { if (pickClass(b, BOX_PLACES) === 'pos-free') { let p = ed.querySelector(':scope > p:last-of-type'); if (!p) { p = document.createElement('p'); p.innerHTML = '<br>'; ed.prepend(p); } ed.focus(); cursorIn(p); } else { ed.focus(); cursorIn(lineAfter(b)); } box = null; }
-    else if (op === 'unbox') { const first = b.firstElementChild; unbox(b); box = held = null; if (first && ed.contains(first)) { ed.focus(); cursorIn(first); saved = getSelection().getRangeAt(0).cloneRange(); } }
-    else if (op === 'del') { b.remove(); box = null; if (!ed.firstElementChild) ed.innerHTML = '<p><br></p>'; }
+    else if (op === 'write') { if (pickClass(b, BOX_PLACES) === 'pos-free') { let p = rt.querySelector(':scope > p:last-of-type'); if (!p) { p = document.createElement('p'); p.innerHTML = '<br>'; rt.prepend(p); } rt.focus(); cursorIn(p); } else { rt.focus(); cursorIn(lineAfter(b)); } box = null; }
+    else if (op === 'unbox') { const first = b.firstElementChild; unbox(b); box = held = null; if (first && rt.contains(first)) { rt.focus(); cursorIn(first); saved = getSelection().getRangeAt(0).cloneRange(); } }
+    else if (op === 'del') { b.remove(); box = null; if (!rt.firstElementChild) rt.innerHTML = '<p><br></p>'; }
   });
   boxbar.addEventListener('mousedown', e => { if (!e.target.closest('input,select')) e.preventDefault(); });
   boxbar.addEventListener('change', e => {
@@ -2309,8 +2305,8 @@ function openEditor(nodeId, qa, kind, ctx) {
   });
   /* a box just moved stays chosen, and can be taken hold of again anywhere on it */
   let held = null;
-  const hold = b => { held = b; box = b; cur = ed; ed.focus({ preventScroll: true }); cursorIn(b.querySelector('p,li,td') || b); saved = getSelection().getRangeAt(0).cloneRange(); showBox(); };
-  ed.addEventListener('input', () => { held = null; });
+  const hold = b => { held = b; box = b; cur = rt; rt.focus({ preventScroll: true }); cursorIn(b.querySelector('p,li,td') || b); saved = getSelection().getRangeAt(0).cloneRange(); showBox(); };
+  [ed, eq].forEach(el => el.addEventListener('input', () => { held = null; }));
   /* drag: the box follows the pointer, and the page scrolls by itself near the top or bottom edge */
   const dragBox = (e, b, mode, grab, onTap) => {
     e.preventDefault();
@@ -2330,13 +2326,13 @@ function openEditor(nodeId, qa, kind, ctx) {
     const move = m => {
       px = m.clientX; py = m.clientY;
       if (!moved && Math.abs(px - x0) < 4 && Math.abs(py - y0) < 4) return;
-      if (!moved) { moved = true; record(false, ed); ed.classList.add('dragging'); frame = requestAnimationFrame(edge); }
+      if (!moved) { moved = true; record(false, rt); rt.classList.add('dragging'); frame = requestAnimationFrame(edge); }
       apply();
     };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-      cancelAnimationFrame(frame); ed.classList.remove('dragging');
-      if (moved) { record(false, ed); hold(b); } else if (onTap) onTap();
+      cancelAnimationFrame(frame); rt.classList.remove('dragging');
+      if (moved) { record(false, rt); hold(b); } else if (onTap) onTap();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
@@ -2346,32 +2342,47 @@ function openEditor(nodeId, qa, kind, ctx) {
     let r = null;
     if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
     else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
-    ed.focus({ preventScroll: true });
+    rt.focus({ preventScroll: true });
     if (r && b.contains(r.startContainer)) { r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     else cursorIn(b.querySelector('p,li,td') || b);
   };
-  ed.addEventListener('pointerdown', e => {
+  [ed, eq].forEach(el => {
+  el.addEventListener('pointerdown', e => {
+    if (!placing) return;
+    const b = placing; rt = rootOf(b);
+    if (el !== rt) return; e.preventDefault(); e.stopImmediatePropagation();
+    setPlacing(null);
+    if (!rt.contains(b)) return;
+    const r = b.getBoundingClientRect(), px = e.clientX, py = e.clientY;
+    cur = rt; record(false, rt); chooseBox(b); moveTo(b, px, py, r.width / 2, Math.min(24, r.height / 2)); record(false, rt);
+    hold(b);
+  }, true);
+  el.addEventListener('pointerdown', e => {
     const b = boxAt(e.target); if (!b || e.button) return;
+    rt = el;
     const rect = b.getBoundingClientRect();   /* read first: opening the box bar pushes the page down */
     const s = getSelection(), typing = held !== b && s.rangeCount && b.contains(s.anchorNode) && (b.textContent.trim() || b.querySelector('img,table'));
-    chooseBox(b); cur = ed;
+    chooseBox(b); cur = rt;
     /* while the words of a box are being typed or selected, only its edge and the Move tab drag it */
-    if (e.pointerType === 'touch' || ed.parentNode.clientWidth <= 480 || (typing && e.target !== b)) return;
+    if (e.pointerType === 'touch' || rt.parentNode.clientWidth <= 480 || (typing && e.target !== b)) return;
     const x = e.clientX, y = e.clientY;
     dragBox(e, b, 'move', rect, () => { held = null; caretAt(x, y, b); });
   });
-  ed.addEventListener('click', e => chooseBox(boxAt(e.target)));
-  ed.addEventListener('input', () => { if (ed.querySelector('.tbox')) placeBoxes(ed.parentNode); showBox(); });
+  el.addEventListener('click', e => chooseBox(boxAt(e.target)));
+  el.addEventListener('input', () => { if (el.querySelector('.tbox') || el.classList.contains('has-tbox')) placeBoxes(el.parentNode); showBox(); });
   /* Backspace and Delete never join a box with the text around it */
-  ed.addEventListener('keydown', e => {
+  el.addEventListener('keydown', e => {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+    rt = el;
     const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
     const back = e.key === 'Backspace', r = s.getRangeAt(0), inBox = boxAt(r.startContainer);
     const atEdge = el => { const x = document.createRange(); x.selectNodeContents(el); if (back) x.setEnd(r.startContainer, r.startOffset); else x.setStart(r.startContainer, r.startOffset); const f = x.cloneContents(); return !f.textContent && !f.querySelector('img') && f.querySelectorAll('br').length <= (back ? 0 : 1) && f.querySelectorAll('p,li').length <= 1; };
     if (inBox) { if (atEdge(inBox)) e.preventDefault(); return; }
-    let n = r.startContainer; while (n && n !== ed && n.parentNode !== ed) n = n.parentNode;
-    const next = n && n !== ed && (back ? n.previousElementSibling : n.nextElementSibling);
+    let n = r.startContainer; while (n && n !== rt && n.parentNode !== rt) n = n.parentNode;
+    const next = n && n !== rt && (back ? n.previousElementSibling : n.nextElementSibling);
     if (next && next.classList.contains('tbox') && atEdge(n)) e.preventDefault();
+  });
+
   });
 
   /* table lines: drag a line between two columns or rows */
@@ -2778,7 +2789,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     } catch (e) { return; }
     reindex(); flashId = rec.id;
     if (next) {
-      eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
+      eq.innerHTML = ''; ed.innerHTML = ''; paint(eq.parentNode); paint(ed.parentNode); box = null; showBox(); fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
   if (!isNote) { d.showModal(); paint(ed.parentNode); base = snap(); resetHistory(); (qa ? ed : eq).focus(); return; }

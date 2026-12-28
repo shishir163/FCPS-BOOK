@@ -703,3 +703,12 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .has-tbox > .tbox.pos-in { clear: both; margin: .4em 0 .5em; }
 .editable.has-tbox > .tbox { cursor: move; }
 .editable.has-tbox > .tbox p, .editable.has-tbox > .tbox li { cursor: text; }
+
+/* ---------- boxes in the question (5.3) ---------- */
+.ed-q { position: relative; }
+.rich.qtext.has-tbox { width: 100%; min-width: 0; }
+.qedit.has-tbox > .tbox { cursor: move; }
+.qedit.has-tbox > .tbox p, .qedit.has-tbox > .tbox li { cursor: text; }
+.qedit.dragging, .qedit.dragging * { cursor: move !important; user-select: none; -webkit-user-select: none; }
+.qedit.placing, .qedit.placing * { cursor: crosshair !important; }
+.ed-q .boxmove { top: -16px; height: 16px; font-size: 10px; padding: 0 8px; border-radius: 6px; }
