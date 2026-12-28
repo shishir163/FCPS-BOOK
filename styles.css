@@ -680,8 +680,9 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .has-tbox > .tbox.pos-r { float: right; clear: right; margin: .3em 0 .5em 14px; }
 .has-tbox > .tbox.pos-c { clear: both; margin: .5em auto; }
 @container (max-width: 480px) {
-  .tbox { position: static !important; float: none !important; width: 100% !important; margin: .5em 0 !important; }
-  .tbox.sh-circle, .tbox.sh-square, .tbox.sh-semi, .tbox.sh-oval { aspect-ratio: auto; border-radius: 18px; }
+  .tbox { position: static !important; float: none !important; margin: .5em 0 !important; }
+  .tbox[data-fix] { width: 100% !important; }
+  .tbox.sh-circle[data-fix], .tbox.sh-square[data-fix], .tbox.sh-semi[data-fix], .tbox.sh-oval[data-fix] { aspect-ratio: auto; border-radius: 18px; }
 }
 .ed-a-wrap { position: relative; }
 .boxui { position: absolute; border: 1.5px dashed var(--accent); pointer-events: none; z-index: 6; }
@@ -712,3 +713,14 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .qedit.dragging, .qedit.dragging * { cursor: move !important; user-select: none; -webkit-user-select: none; }
 .qedit.placing, .qedit.placing * { cursor: crosshair !important; }
 .ed-q .boxmove { top: -16px; height: 16px; font-size: 10px; padding: 0 8px; border-radius: 6px; }
+
+/* ---------- boxes hug their writing (5.4) ---------- */
+.rich .tbox, .has-tbox > .tbox { padding: 4px 10px; line-height: 1.3; }
+.has-tbox > .tbox:not([data-fix]) { width: max-content; max-width: 100%; min-width: 2.6em; }
+.rich .tbox p, .has-tbox > .tbox p, .has-tbox > .tbox ul, .has-tbox > .tbox ol, .has-tbox > .tbox li { margin-top: 0; margin-bottom: 0; }
+.has-tbox > .tbox.sh-round { border-radius: 10px; }
+.has-tbox > .tbox.sh-oval { padding: 8px 22px; }
+.has-tbox > .tbox.sh-circle { padding: 12px; }
+.has-tbox > .tbox.sh-semi { padding: 14px 22px 4px; }
+.has-tbox > .tbox.pos-c { margin-left: auto; margin-right: auto; }
+.has-tbox > .tbox.sh-square { display: flex; flex-direction: column; justify-content: center; text-align: center; }

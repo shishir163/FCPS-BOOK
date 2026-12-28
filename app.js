@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.3';
+const APP_VERSION = 'Phase 5.4';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -541,7 +541,7 @@ function boxHtml(n, inner) {
   [['backgroundColor', 'background-color'], ['borderColor', 'border-color']].forEach(([k, name]) => { const v = st[k]; if (v && SAFE_COLOR.test(v) && parseColor(v)) css.push(`${name}:${v}`); });
   if (!/<(p|ul|ol|table|h[34]|blockquote)[ >]/.test(inner)) inner = `<p>${inner || '<br>'}</p>`;
   const cls = ['tbox', pickClass(n, BOX_SHAPES.map(x => x[0])), pickClass(n, BOX_PLACES), pickClass(n, BOX_LINES)].join(' ');
-  return `<div class="${cls}" data-x="${boxNum(n, 'x', 0, 95, 0)}" data-y="${boxNum(n, 'y', 0, 20000, 0)}" data-w="${boxNum(n, 'w', 8, 100, 40)}" data-h="${boxNum(n, 'h', 30, 2000, 60)}"${css.length ? ` style="${esc(css.join(';'))}"` : ''}>${inner}</div>`;
+  return `<div class="${cls}" data-x="${boxNum(n, 'x', 0, 95, 0)}" data-y="${boxNum(n, 'y', 0, 20000, 0)}" data-w="${boxNum(n, 'w', 8, 100, 40)}" data-h="${boxNum(n, 'h', 30, 2000, 60)}"${n.hasAttribute('data-fix') ? ' data-fix="1"' : ''}${css.length ? ` style="${esc(css.join(';'))}"` : ''}>${inner}</div>`;
 }
 function placeBoxes(root) {
   const boxes = Array.from(root.querySelectorAll('.tbox')), hosts = new Set(boxes.map(b => b.parentElement));
@@ -553,11 +553,14 @@ function placeBoxes(root) {
     boxes.filter(b => b.parentElement === host).forEach(b => {
       const x = boxNum(b, 'x', 0, 95, 0), y = boxNum(b, 'y', 0, 20000, 0), w = boxNum(b, 'w', 8, 100, 40), h = boxNum(b, 'h', 30, 2000, 60);
       const free = pickClass(b, BOX_PLACES) === 'pos-free', fixed = /sh-(circle|square|semi)/.test(b.className);
-      b.style.width = free ? `calc((100% - ${pl + pr}px) * ${w / 100})` : w + '%';
+      const fix = b.hasAttribute('data-fix');   /* resized by hand; otherwise the box hugs its writing */
+      b.style.width = !fix ? '' : free ? `calc((100% - ${pl + pr}px) * ${w / 100})` : w + '%';
+      b.style.maxWidth = !fix && free ? `calc(100% - ${pl + pr}px)` : '';
       b.style.left = free ? `calc(${pl}px + (100% - ${pl + pr}px) * ${x / 100})` : '';
       b.style.top = free ? `${pt + y}px` : '';
-      b.style.minHeight = fixed ? '' : h + 'px';
-      if (free) low = Math.max(low, y + Math.max(b.offsetHeight, fixed ? 0 : h));
+      b.style.minHeight = fixed || !fix ? '' : h + 'px';
+      if (free && !fix && b.offsetWidth && b.offsetLeft + b.offsetWidth > host.clientWidth - pr) b.style.left = Math.max(pl, host.clientWidth - pr - b.offsetWidth) + 'px';
+      if (free) low = Math.max(low, y + (b.offsetHeight || 40));
     });
     host.style.setProperty('--boxes', Math.ceil(low ? low + 8 : 0) + 'px');
   });
@@ -2036,7 +2039,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <select data-bls aria-label="Line style"><option value="bd-solid">Solid</option><option value="bd-dash">Dashed</option><option value="bd-none">No line</option></select>
       <span class="lbl">Place</span>${[['pos-free', 'Free'], ['pos-l', 'Left'], ['pos-c', 'Centre'], ['pos-r', 'Right']].map(([k, l]) => `<button type="button" class="tact" data-bx="${k}">${l}</button>`).join('')}
       <button type="button" class="tact" data-bx="place" title="Then click where the box should go">📍 Place</button>
-      ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['unbox', 'Unbox', 'Remove the box, keep the writing'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
+      ${[['up', '↑', 'Move up'], ['down', '↓', 'Move down'], ['smaller', '−', 'Smaller'], ['bigger', '+', 'Bigger'], ['fit', 'Fit', 'Fit the box to its writing'], ['copy', 'Copy', 'Make a copy'], ['write', 'Below', 'Write below the box'], ['unbox', 'Unbox', 'Remove the box, keep the writing'], ['del', 'Delete', 'Delete the box']].map(([k, l, t]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-bx="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
@@ -2175,7 +2178,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   const seen = () => { const r = scroller.getBoundingClientRect(), bars = $('.ed-bars', d); return { top: Math.max(r.top, bars ? bars.getBoundingClientRect().bottom : r.top), bottom: r.bottom }; };
   /* a new box appears at the cursor, on top of the writing if need be; with no cursor, in the middle of what is on screen */
   const spotForNew = () => {
-    const c = contentBox(), er = rt.getBoundingClientRect(), v = seen(), w = 40;
+    const c = contentBox(), er = rt.getBoundingClientRect(), v = seen(), w = 8;
     let x = null, y = null, block = null;
     if (saved && rt.contains(saved.startContainer)) {
       const n = saved.startContainer, el = n === rt ? rt.childNodes[saved.startOffset] || rt.lastElementChild : n.nodeType === 1 ? n : n.parentNode;
@@ -2231,12 +2234,6 @@ function openEditor(nodeId, qa, kind, ctx) {
       [...(full(head) ? head.childNodes : []), b, ...others, ...(full(tail) ? tail.childNodes : [])].forEach(n => rt.insertBefore(n, at));
       if (!b.nextElementSibling) { const p = document.createElement('p'); p.innerHTML = '<br>'; rt.appendChild(p); }
       paint(rt.parentNode);
-      /* as wide as its longest line, so it can be carried elsewhere easily */
-      if (!b.querySelector('table,img')) {
-        const x = document.createRange(), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), rs = [];
-        let t; while ((t = w.nextNode())) { x.selectNodeContents(t); rs.push(...x.getClientRects()); }
-        if (rs.length) setBox(b, { w: Math.min(100, Math.max(25, (Math.max(...rs.map(q => q.right)) - b.getBoundingClientRect().left + 30) * 100 / contentBox().w)) });
-      }
       cursorIn(b.querySelector('p,li,td') || b);
     });
     box = held = b; showBox();   /* can be dragged off straight away */
@@ -2259,7 +2256,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     withSel(() => {
       if (!rt.firstElementChild) rt.innerHTML = '<p><br></p>';
       b = document.createElement('div'); b.className = `tbox sh-round ${inLine ? 'pos-in' : 'pos-free'} bd-solid`;
-      [['x', Math.round(at.x * 10) / 10], ['y', Math.round(at.y)], ['w', at.w], ['h', inLine ? 36 : 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      [['x', Math.round(at.x * 10) / 10], ['y', Math.round(at.y)], ['w', 40], ['h', inLine ? 36 : 60]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
       b.style.backgroundColor = '#FFF3B0'; b.style.borderColor = '#C9A227'; b.innerHTML = '<p><br></p>';
       if (at.block && rt.contains(at.block)) at.block.after(b); else rt.appendChild(b);
       paint(rt.parentNode); cursorIn(b.firstChild);
@@ -2281,7 +2278,8 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (BOX_PLACES.includes(op)) {
       if (op === 'pos-free' && pickClass(b, BOX_PLACES) !== 'pos-free') { const c = contentBox(), y = Math.max(0, b.offsetTop - c.pt); setBox(b, { x: Math.min(100 - w, Math.max(0, (b.offsetLeft - c.pl) * 100 / c.w)), y }); }
       swapClass(b, BOX_PLACES, op);
-    } else if (op === 'smaller' || op === 'bigger') { const k = op === 'bigger' ? 1 : -1; setBox(b, { w: Math.min(100, Math.max(8, w + k * 5)), h: Math.max(30, h + k * 12) }); }
+    } else if (op === 'smaller' || op === 'bigger') { const k = op === 'bigger' ? 1 : -1, c = contentBox(), nowW = b.offsetWidth * 100 / c.w, nowH = b.offsetHeight; b.setAttribute('data-fix', '1'); setBox(b, { w: Math.min(100, Math.max(8, nowW + k * 5)), h: Math.max(30, nowH + k * 12) }); }
+    else if (op === 'fit') b.removeAttribute('data-fix');
     else if (op === 'up' || op === 'down') {
       if (pickClass(b, BOX_PLACES) === 'pos-free') setBox(b, { y: Math.max(0, boxNum(b, 'y', 0, 20000, 0) + (op === 'up' ? -12 : 12)) });
       else if (op === 'up' && b.previousElementSibling) b.previousElementSibling.before(b);
@@ -2297,7 +2295,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (t.matches('[data-bsh]')) boxDo(b => {
       swapClass(b, BOX_SHAPES.map(x => x[0]), t.value);
       const cap = { 'sh-circle': 25, 'sh-square': 25, 'sh-semi': 34 }[t.value];   /* these grow tall as they grow wide */
-      if (cap && boxNum(b, 'w', 8, 100, 40) > cap) setBox(b, { w: cap });
+      if (cap && b.hasAttribute('data-fix') && boxNum(b, 'w', 8, 100, 40) > cap) setBox(b, { w: cap });
     });
     else if (t.matches('[data-bls]')) boxDo(b => swapClass(b, BOX_LINES, t.value));
     else if (t.matches('[data-bfillc]')) boxDo(b => { b.style.backgroundColor = t.value; });
@@ -2315,7 +2313,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     let px = x0, py = y0, moved = false, frame = 0;
     const apply = () => {
       const c = contentBox();
-      if (mode === 'size') setBox(b, { w: Math.min(100, Math.max(8, (w0 + px - x0) * 100 / c.w)), h: Math.max(30, h0 + py - y0) });
+      if (mode === 'size') b.setAttribute('data-fix', '1'), setBox(b, { w: Math.min(100, Math.max(8, (w0 + px - x0) * 100 / c.w)), h: Math.max(30, h0 + py - y0) });
       else if (isFree(b) || pickClass(b, BOX_PLACES) !== 'pos-free') moveTo(b, px, py, dx, dy);   /* narrow screen: boxes are stacked */
     };
     const edge = () => {
@@ -2798,7 +2796,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   paint(ed.parentNode); base = snap(); resetHistory();
   /* table drags, colours and symbols change the page without an input event */
   watch = new MutationObserver(() => { if (snap() !== base) later(); });
-  [eq, ed].forEach(el => watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'colspan', 'rowspan', 'data-x', 'data-y', 'data-w', 'data-h'] }));
+  [eq, ed].forEach(el => watch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'colspan', 'rowspan', 'data-x', 'data-y', 'data-w', 'data-h', 'data-fix'] }));
   noteEd = {
     id: note.id, flush: flushNote, close: closeNote,
     append: html => {
