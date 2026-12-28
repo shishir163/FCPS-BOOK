@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.7';
+const APP_VERSION = 'Phase 5.8';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -170,6 +170,8 @@ function reindex() {
   for (const q of S.qas) { push(IX.qaOf, q.nodeId, q); IX.sysQ.set(q.systemId, (IX.sysQ.get(q.systemId) || 0) + 1); }
 }
 const examsOf = k => IX.exam.get(k) || [];
+const isWord = e => e.kind === 'wlink';
+const entries = () => S.exams.filter(e => !isWord(e));
 const findItem = id => S.qas.find(x => x.id === id) || S.exams.find(x => x.id === id);
 const storeOf = it => (it.kind ? 'exams' : 'qas');
 const topicsOf = sid => IX.topics.get(sid) || [];
@@ -320,7 +322,7 @@ function findSrc(text) {
   (srcNorm(text).match(SRC_RUN) || []).forEach(run => { const f = parseSrc(run); if (f.length) { list.push(...f); seen.push(run.trim().replace(/xmid/g, 'midterm').replace(/xmdcc/g, 'md critical care')); } });
   return { list: mergeSrc([], list), seen: seen.join(' … ') };
 }
-const allItems = () => S.qas.filter(q => IX.node.get(q.nodeId)).concat(S.exams);
+const allItems = () => S.qas.filter(q => IX.node.get(q.nodeId)).concat(entries());
 const itemText = it => it.kind ? it.title : it.q;
 
 /* the exam-year part of a dialog: type it, or choose it from the lists */
@@ -1073,7 +1075,7 @@ function studyRow() {
 function studyCounts() {
   const c = {};
   const add = it => { (it.rev || []).forEach(k => { c[k] = (c[k] || 0) + 1; }); (it.tags || []).forEach(k => { c[k] = (c[k] || 0) + 1; }); };
-  S.qas.forEach(add); S.exams.forEach(add);
+  S.qas.forEach(add); entries().forEach(add);
   return c;
 }
 function examRow() {
@@ -1086,7 +1088,7 @@ function viewStudy(key) {
   const chip = (k, label, color, icon) => `<a class="chip${k === cur ? ' on' : ''}" style="--c:${color}" href="#/study/${k}">${icon ? ic(icon, 13) : ''} ${esc(label)} <i>${cnt[k] || 0}</i></a>`;
   const has = it => (rev ? (it.rev || []) : (it.tags || [])).includes(cur);
   const items = S.qas.filter(q => IX.node.get(q.nodeId) && has(q));
-  const ents = S.exams.filter(has).sort((a, b) => (EXAMS.findIndex(x => x.id === a.kind) - EXAMS.findIndex(x => x.id === b.kind)) || (a.order - b.order));
+  const ents = entries().filter(has).sort((a, b) => (EXAMS.findIndex(x => x.id === a.kind) - EXAMS.findIndex(x => x.id === b.kind)) || (a.order - b.order));
   const k4 = q => { const n = IX.node.get(q.nodeId), s = IX.sys.get(q.systemId), top = n.parentId ? IX.node.get(n.parentId) : n; return [s.order, top.order, n.parentId ? n.order : -1, q.order]; };
   items.sort((a, b) => { const x = k4(a), y = k4(b); for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
   let list = '', lastSys = null, n = 0;
@@ -1278,7 +1280,7 @@ function viewCards(r) {
     <div class="fc-card" style="--c:${sys.color}">
       <div class="fc-path">${esc(pathOf(n))}</div>${pills ? `<div class="ptags" style="margin:0 0 6px">${pills}</div>` : ''}
       ${titleBlock(q, 'h2', 'fc-q')}
-      ${FC.flip ? `<div class="fc-a rich">${q.a}</div>` : `<button class="btn primary big" data-act="fc-flip">Show answer</button>`}
+      ${FC.flip ? `<div class="fc-a rich" data-id="${q.id}">${q.a}</div>` : `<button class="btn primary big" data-act="fc-flip">Show answer</button>`}
     </div>
     ${FC.flip ? `<div class="fc-rate"><button class="btn danger big" data-act="fc-again">Again</button><button class="btn primary big" data-act="fc-know">Got it</button></div>` : ''}
     <p class="hint">Press Space to show the answer. Then 1 for Again and 2 for Got it, or use the left and right arrow keys.</p>
@@ -1303,7 +1305,7 @@ function viewSearch(query) {
   for (const q of S.qas) { const t = qText(q); if (all(t.l)) qHits.push([q, t]); }
   qHits.sort((a, b) => (all(b[1].ql) ? 1 : 0) - (all(a[1].ql) ? 1 : 0));
   const shown = qHits.slice(0, 80);
-  const eHits = []; for (const e of S.exams) { const t = eText(e); if (all(t.l)) eHits.push([e, t]); }
+  const eHits = []; for (const e of entries()) { const t = eText(e); if (all(t.l)) eHits.push([e, t]); }
   const snip = t => {
     const low = t.t.toLowerCase(), found = terms.map(x => low.indexOf(x)).filter(i => i > -1);
     if (!found.length) return '';
@@ -1415,6 +1417,7 @@ function render(keepScroll) {
   const fid = r.v === 'node' ? r.qa : (r.v === 'exam' ? r.id : null);
   if (fid) { const el = $('#qa-' + fid); if (el) { el.classList.remove('closed'); collapsed.delete(fid); el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }
   if (flashId) { const el = $('#qa-' + flashId); if (el) { el.classList.add('flash'); if (!keepScroll) el.scrollIntoView({ block: 'nearest' }); } flashId = null; }
+  autoLink(main);
   paint(main);
   renderTree();
 }
@@ -2482,7 +2485,8 @@ function openEditor(nodeId, qa, kind, ctx) {
       if (!saved || saved.collapsed || !(ed.contains(saved.commonAncestorContainer) || eq.contains(saved.commonAncestorContainer)) || !saved.toString().trim()) return toast('Select the words first, then press the link button');
       cur = rootOf(saved.startContainer);
     }
-    pickLinks(c ? c.textContent : saved.toString(), c ? c.getAttribute('data-l') : '', qa && qa.id, ids => {
+    pickLinks(c ? c.textContent : saved.toString(), c ? c.getAttribute('data-l') : '', qa && qa.id, (ids, everywhere) => {
+      if (everywhere && !c) return;
       if (c) { if (!c.isConnected) return; cur = rootOf(c); const r = document.createRange(); r.selectNodeContents(c); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); }
       withSel(() => formatSelection(cur, { link: ids || null }));
       showLnk(saved ? lnkAt(saved.startContainer) : null);
@@ -3322,7 +3326,7 @@ async function importBackup(data) {
   const nodes = data.nodes.filter(n => n && n.id && n.name && sysIds.has(n.systemId)).map(n => ({ id: n.id, systemId: n.systemId, parentId: n.parentId || null, name: String(n.name), order: +n.order || 0, createdAt: n.createdAt || Date.now() }));
   const nodeIds = new Set(nodes.map(n => n.id));
   const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), ...(srcsOf(q).length ? { src: q.src.filter(srcOk) } : {}), ...(q.qh ? { qh: sanitize(q.qh, false) } : {}), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
-  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && examById(x.kind)).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(srcsOf(x).length ? { src: x.src.filter(srcOk) } : {}), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
+  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && (examById(x.kind) || x.kind === 'wlink')).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(srcsOf(x).length ? { src: x.src.filter(srcOk) } : {}), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: x.kind === 'wlink' ? linkIds(x.body) : sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
   const mode = await openDialog({
     title: 'Restore from backup', primary: 'Restore', wide: false,
     html: `<p>This file has ${plural(systems.length, 'system')}, ${plural(nodes.length, 'topic/subtopic')}, ${plural(qas.length, 'question')} and ${exams.length} exam ${exams.length === 1 ? 'entry' : 'entries'}.</p>
@@ -3397,42 +3401,128 @@ function linkTarget(key) {
 }
 const linkTargets = v => linkIds(v).split(' ').filter(Boolean).map(linkTarget).filter(Boolean);
 
+/* ---------- words linked everywhere ---------- */
+/* One record holds the spellings ("thyroid storm, DKA") and where they lead. The writing itself is never changed:
+   the links are put on the answers each time they are shown. */
+const wordList = v => Array.from(new Set(String(v || '').split(/[,;\n]+/).map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x.length > 1))).slice(0, 20);
+const wordRecs = () => S.exams.filter(isWord);
+const wordRec = words => { const want = wordList(words).map(x => x.toLowerCase()); return wordRecs().find(r => wordList(r.title).some(x => want.includes(x.toLowerCase()))); };
+async function saveWords(rec, words, ids) {
+  const terms = wordList(words), taken = new Set(terms.map(x => x.toLowerCase())), put = [], del = [];
+  /* a spelling leads to one place only: take it out of any other record */
+  wordRecs().forEach(r => {
+    if (r === rec) return;
+    const left = wordList(r.title).filter(x => !taken.has(x.toLowerCase()));
+    if (left.length === wordList(r.title).length) return;
+    if (left.length) { r.title = left.join(', '); r.updatedAt = Date.now(); put.push(r); } else del.push(r.id);
+  });
+  if (!rec) { rec = { id: uid(), kind: 'wlink', title: '', body: '', systemId: null, tags: [], rev: [], order: 0, createdAt: Date.now() }; S.exams.push(rec); }
+  Object.assign(rec, { title: terms.join(', '), body: linkIds(ids), updatedAt: Date.now() });
+  put.push(rec);
+  S.exams = S.exams.filter(x => !del.includes(x.id));
+  await save({ exams: put }, { exams: del }); reindex(); render(true);
+}
+async function removeWords(rec) {
+  if (!(await confirmDlg('Remove this link everywhere?', `"${rec.title}" will no longer be linked. Your writing stays as it is.`, 'Remove'))) return;
+  S.exams = S.exams.filter(x => x.id !== rec.id);
+  await save({}, { exams: [rec.id] }); reindex(); render(true);
+}
+function autoLink(root, selfKey) {
+  const map = new Map();
+  wordRecs().forEach(r => { const ids = linkIds(r.body).split(' ').filter(k => k && linkTarget(k)); if (ids.length) wordList(r.title).forEach(w => map.set(w.toLowerCase(), { ids, rec: r.id })); });
+  if (!map.size) return;
+  const terms = Array.from(map.keys()).sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+  const re = new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])(${terms.join('|')})(?![\\p{L}\\p{M}\\p{N}])`, 'giu');
+  $$('.qa-body, .fc-a, .nbody, .peek .rich', root).forEach(body => {
+    const own = body.closest('[data-id]'), self = selfKey || (own ? own.dataset.id : '');
+    /* read line by line, so a phrase that is partly bold or coloured is still found */
+    const lines = new Map(), w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n, part = 0;
+    while ((n = w.nextNode())) {
+      if (n.nodeType === 1) { if (n.tagName === 'BR' || n.tagName === 'IMG') part++; continue; }
+      if (n.parentNode.closest('.qlink')) { part++; continue; }
+      let line = n.parentNode; while (line !== body && !isBlock(line)) line = line.parentNode;
+      let byPart = lines.get(line); if (!byPart) lines.set(line, byPart = new Map());
+      const list = byPart.get(part); if (list) list.push(n); else byPart.set(part, [n]);
+    }
+    lines.forEach(byPart => byPart.forEach(nodes => {
+      const text = nodes.map(x => x.nodeValue).join(''), hits = [];
+      let m; re.lastIndex = 0;
+      while ((m = re.exec(text))) {
+        const at = m.index + m[1].length, hit = map.get(m[2].replace(/\s+/g, ' ').toLowerCase());
+        const ids = hit && hit.ids.filter(k => k.slice(2) !== self);
+        if (ids && ids.length) hits.push([at, at + m[2].length, ids.join(' '), hit.rec]);
+      }
+      if (!hits.length) return;
+      let start = text.length;
+      for (let i = nodes.length - 1; i >= 0; i--) {   /* from the end, so earlier places stay put */
+        const node = nodes[i], len = node.nodeValue.length; start -= len;
+        for (let h = hits.length - 1; h >= 0; h--) {
+          const from = Math.max(hits[h][0] - start, 0), to = Math.min(hits[h][1] - start, len);
+          if (from >= to) continue;
+          const mid = node.splitText(from); mid.splitText(to - from);
+          const sp = linkSpan(hits[h][2]); sp.classList.add('auto'); sp.setAttribute('data-w', hits[h][3]);
+          if (start + to < hits[h][1]) sp.classList.add('part');   /* one arrow for a phrase in two looks */
+          mid.replaceWith(sp); sp.appendChild(mid);
+        }
+      }
+    }));
+  });
+}
+
 /* choose what the words should lead to */
-function pickLinks(words, current, selfId, done) {
+function pickLinks(words, current, selfId, done, edit) {   /* edit: an "everywhere" record being changed from the reading view */
+  const old = edit || wordRec(words);
+  if (old && !current) current = old.body;
   const chosen = new Set(linkIds(current).split(' ').filter(k => k && linkTarget(k)));
   const all = [
-    ...S.qas.filter(q => q.id !== selfId).map(q => ({ key: 'q:' + q.id, name: q.q, more: qText(q).l })),
-    ...S.exams.filter(e => e.id !== selfId).map(e => ({ key: 'e:' + e.id, name: e.title, more: eText(e).l })),
+    ...S.qas.map(q => ({ key: 'q:' + q.id, name: q.q, more: qText(q).l })),
+    ...entries().map(e => ({ key: 'e:' + e.id, name: e.title, more: eText(e).l })),
     ...S.nodes.map(n => ({ key: 'n:' + n.id, name: n.name, more: n.name.toLowerCase() }))
   ];
   const d = document.createElement('dialog'); d.className = 'dlg wide lnkdlg';
   d.innerHTML = `<div class="dlg-in"><h2>Link to…</h2><input type="search" class="lnk-q" aria-label="Search questions and topics" placeholder="Search questions and topics">
+    <label class="chk lnk-all"><input type="checkbox" data-all ${old ? 'checked' : ''} ${edit ? 'disabled' : ''}> <b>Everywhere</b>: link these words wherever they appear</label>
+    <div class="lnk-words" ${old ? '' : 'hidden'}><input type="text" data-words maxlength="300" aria-label="Words to link"><span class="muted small">Add other spellings with commas, e.g. diabetic ketoacidosis, DKA. Saved at once.</span></div>
     <div class="lnk-list"></div><div class="dlg-foot"><button type="button" class="btn primary" data-ok>Link</button><button type="button" class="btn" data-no>Cancel</button></div></div>`;
   document.body.appendChild(d);
   const q = $('.lnk-q', d), list = $('.lnk-list', d);
+  const every = $('[data-all]', d), terms2 = $('[data-words]', d);
+  const clean = String(words || '').replace(/\s+/g, ' ').replace(/^[\s,.;:()]+|[\s,.;:()]+$/g, '').slice(0, 80);
+  terms2.value = old ? old.title : clean.replace(/[,;]/g, ' ');
+  every.addEventListener('change', () => { $('.lnk-words', d).hidden = !every.checked; draw(); });
+  terms2.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
   const draw = () => {
     const phrase = q.value.trim().toLowerCase(), terms = phrase.split(/\s+/).filter(Boolean);
     /* the question's own words count for more than words somewhere in its answer */
     const score = x => { const name = x.name.toLowerCase(); if (!terms.length) return 0; const hit = terms.filter(t => x.more.includes(t) || name.includes(t)).length; return hit ? (name.includes(phrase) ? 100 : 0) + (x.more.includes(phrase) ? 40 : 0) + (hit === terms.length ? 20 : 0) + terms.filter(t => name.includes(t)).length * 3 + hit : 0; };
-    const found = all.map(x => [x, score(x)]).filter(x => x[1] && !chosen.has(x[0].key)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(x => x[0]);
+    const found = all.map(x => [x, score(x)]).filter(x => x[1] && !chosen.has(x[0].key) && (every.checked || x[0].key !== 'q:' + selfId && x[0].key !== 'e:' + selfId)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(x => x[0]);
     const row = key => { const t = linkTarget(key); if (!t) return ''; return `<label class="lnk-row"><input type="checkbox" value="${key}" ${chosen.has(key) ? 'checked' : ''}><span><span class="path">${key[0] === 'n' ? 'Topic · ' : ''}${esc(t.path)}</span><b>${esc(t.title)}</b>${t.pills ? `<span class="ptags">${t.pills}</span>` : ''}</span></label>`; };
     list.innerHTML = [...chosen].map(row).join('') + found.map(x => row(x.key)).join('') || '<p class="muted">Nothing found. Try another word, or a topic name.</p>';
   };
   const close = () => { d.close(); d.remove(); };
-  q.value = String(words || '').replace(/\s+/g, ' ').replace(/^[\s,.;:()]+|[\s,.;:()]+$/g, '').slice(0, 80);
+  q.value = edit ? wordList(old.title)[0] || '' : clean;
   q.addEventListener('input', draw);
   q.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
   list.addEventListener('change', e => { if (e.target.checked) chosen.add(e.target.value); else chosen.delete(e.target.value); });
   d.addEventListener('cancel', e => { e.preventDefault(); close(); });
   d.addEventListener('click', e => {
     if (e.target.closest('[data-no]')) close();
-    else if (e.target.closest('[data-ok]')) { if (!chosen.size && !current) return toast('Tick at least one question or topic'); close(); done([...chosen].join(' ')); }
+    else if (e.target.closest('[data-ok]')) {
+      if (every.checked) {
+        if (!wordList(terms2.value).length) return toast('Type the words to link');
+        if (!chosen.size) return toast('Tick at least one question or topic');
+        close(); saveWords(old, terms2.value, [...chosen].join(' ')).then(() => { toast('Linked everywhere'); done(null, true); });
+        return;
+      }
+      if (!chosen.size && !current) return toast('Tick at least one question or topic'); close(); done([...chosen].join(' '));
+    }
   });
   draw(); d.showModal(); q.focus();
 }
 
 /* a small window on top of what is being read; from is the link that was pressed */
-function peekLinks(value, from) {
+function peekLinks(value, from, word) {   /* word: the id of the "everywhere" record that was pressed */
   const list = linkTargets(value);
   if (!list.length) return toast('The linked question is not here any more');
   const editing = !!$('dialog.editor:not(.side)[open]');
@@ -3442,18 +3532,22 @@ function peekLinks(value, from) {
       <div class="path">${esc(t.path)}</div><h3>${esc(t.title)}</h3>${t.pills ? `<div class="ptags">${t.pills}</div>` : ''}
       ${t.body === null ? '<p class="muted">A topic. Open it to see its questions.</p>' : list.length > 1 ? `<details><summary>Show answer</summary><div class="rich">${t.body}</div></details>` : `<div class="rich">${t.body || '<p class="ph">No answer written yet.</p>'}</div>`}
       ${editing ? '' : `<button type="button" class="btn small" data-open="${i}">Open in full</button>`}
-    </section>`).join('')}<div class="dlg-foot"><button type="button" class="btn primary" data-x>Close</button></div></div>`;
+    </section>`).join('')}<div class="dlg-foot"><button type="button" class="btn primary" data-x>Close</button>${word && !document.body.classList.contains('member') ? '<button type="button" class="btn" data-wedit>Change link</button><button type="button" class="btn danger" data-wdel>Remove everywhere</button>' : ''}</div></div>`;
   document.body.appendChild(d);
   const close = () => { d.close(); d.remove(); };
   d.addEventListener('cancel', e => { e.preventDefault(); close(); });
   d.addEventListener('click', e => {
-    const o = e.target.closest('[data-open]');
+    const o = e.target.closest('[data-open]'), rec = wordRecs().find(r => r.id === word);
+    if (e.target.closest('[data-wedit]')) { close(); if (rec) pickLinks(rec.title, rec.body, null, () => {}, rec); return; }
+    if (e.target.closest('[data-wdel]')) { close(); if (rec) removeWords(rec); return; }
     if (o) { const t = list[+o.dataset.open]; close(); return openLinked(t, d.from); }
     if (e.target.closest('[data-x]') || e.target === d) close();
   });
   d.addEventListener('toggle', () => paint(d), true);
   d.from = from;
-  d.showModal(); paint(d); $('.dlg-in', d).scrollTop = 0;
+  d.showModal();
+  $$('.peek-item', d).forEach((x, i) => autoLink(x, list[i].key.slice(2)));
+  paint(d); $('.dlg-in', d).scrollTop = 0;
 }
 
 /* where the reader was, so that "Back" returns to the very same line */
@@ -3512,7 +3606,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
   if (String(getSelection()).trim()) return;
   const inPeek = link.closest('dialog.peek');
-  peekLinks(link.getAttribute('data-l'), inPeek ? inPeek.from : $('#main').contains(link) ? placeNow(link) : null);
+  peekLinks(link.getAttribute('data-l'), inPeek ? inPeek.from : $('#main').contains(link) ? placeNow(link) : null, link.getAttribute('data-w'));
 }, true);
 
 const ACT = {

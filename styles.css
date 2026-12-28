@@ -761,3 +761,11 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .tcorner[hidden], .cellbar [hidden] { display: none; }
 .cellbar .bsw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); flex: none; font-size: 11px; color: var(--ink); cursor: pointer; }
 .cellbar input.bsw { border-radius: 5px; width: 26px; }
+
+/* words linked everywhere (5.8) */
+.lnk-all { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lnk-words { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.lnk-words[hidden] { display: none; }
+.lnk-words input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.peek .dlg-foot { flex-wrap: wrap; }
+.qlink.auto.part::after { content: none; }
