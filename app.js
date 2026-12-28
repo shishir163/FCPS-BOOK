@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.4';
+const APP_VERSION = 'Phase 5.4.1';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2344,7 +2344,69 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (r && b.contains(r.startContainer)) { r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     else cursorIn(b.querySelector('p,li,td') || b);
   };
+  /* selecting and deleting around boxes. The browser's own way swallows the box or pours the page into it. */
+  const squeeze = t => String(t).replace(/[\s\u200b]+/g, '');
+  const holds = n => !!squeeze(n.textContent) || !!n.querySelector('img,table');
+  const caretInto = n => { const t = n.matches('p,li,td,th') ? n : n.querySelector('p,li,td,th') || n; cursorIn(t); };
+  /* returns true if it has done the deleting itself */
+  const cleanDelete = el => {
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return false;
+    const r = s.getRangeAt(0).cloneRange(); if (!el.contains(r.commonAncestorContainer)) return false;
+    const a = boxAt(r.startContainer), b = boxAt(r.endContainer), all = squeeze(r.toString()) === squeeze(el.textContent) && !!squeeze(el.textContent);
+    const touched = Array.from(el.querySelectorAll('.tbox')).filter(x => r.intersectsNode(x));
+    if (!touched.length) return false;
+    const inOne = a && a === b;
+    if (inOne && squeeze(r.toString()) !== squeeze(a.textContent)) return false;   /* part of one box: nothing special */
+    record(false, el);
+    if (inOne) { a.innerHTML = '<p><br></p>'; caretInto(a); }
+    else if (all) { el.innerHTML = '<p><br></p>'; caretInto(el.firstChild); }
+    else {
+      const outside = (n, atEnd) => { const x = document.createRange(); x.selectNodeContents(n); if (atEnd) x.setStart(r.endContainer, r.endOffset); else x.setEnd(r.startContainer, r.startOffset); return squeeze(x.toString()); };
+      if (a && !outside(a, false)) r.setStartBefore(a);
+      if (b && !outside(b, true)) r.setEndAfter(b);
+      const cell = n => (n.nodeType === 1 ? n : n.parentNode).closest('td,th'), tab = n => (n.nodeType === 1 ? n : n.parentNode).closest('table');
+      if (!cell(r.startContainer) || cell(r.startContainer) !== cell(r.endContainer)) {
+        const t1 = tab(r.startContainer), t2 = tab(r.endContainer);
+        if (t1 && el.contains(t1)) r.setStartBefore(t1); if (t2 && el.contains(t2)) r.setEndAfter(t2);
+      }
+      /* a box that was dragged somewhere else is not what was highlighted: keep it, unless everything is being deleted */
+      const keep = all ? [] : touched.filter(x => x !== a && x !== b && isFree(x));
+      keep.forEach(x => x.remove());
+      r.deleteContents();
+      Array.from(el.querySelectorAll('li,ul,ol,h3,h4,span,b,i,u,s')).reverse().forEach(x => { if (!x.textContent && !x.querySelector('img,br')) x.remove(); });
+      el.querySelectorAll('table').forEach(t => { if (!t.querySelector('td,th')) t.remove(); });
+      el.querySelectorAll('.tbox').forEach(x => { if (!x.querySelector('p,li,table')) x.innerHTML = '<p><br></p>'; });
+      keep.forEach(x => el.appendChild(x));
+      el.querySelectorAll('p,li,td,th').forEach(x => { if (!x.textContent && !x.querySelector('br,img')) x.innerHTML = '<br>'; });
+      let at = r.startContainer;
+      if (at.nodeType === 3 && el.contains(at)) s.collapse(at, r.startOffset);
+      else {
+        let next = el.contains(at) ? at.childNodes[r.startOffset] : null;
+        const prev = el.contains(at) ? at.childNodes[r.startOffset - 1] : null;
+        if (prev && prev.nodeName === 'P') { const x = document.createRange(); x.selectNodeContents(prev); x.collapse(false); s.removeAllRanges(); s.addRange(x); next = null; }
+        else if (!next || (next.classList && next.classList.contains('tbox')) || next.nodeName === 'TABLE') { const p = document.createElement('p'); p.innerHTML = '<br>'; (el.contains(at) ? at : el).insertBefore(p, next || null); next = p; }
+        if (next && next.nodeType === 3) s.collapse(next, 0); else if (next) caretInto(next);
+      }
+    }
+    if (!Array.from(el.children).some(k => !k.classList.contains('tbox'))) el.insertAdjacentHTML('afterbegin', '<p><br></p>');
+    if (!inOne) { box = null; held = null; }
+    paint(el.parentNode); record(false, el); showBox();
+    return true;
+  };
   [ed, eq].forEach(el => {
+  /* Select all inside a box means the writing of that box only */
+  el.addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'a') return;
+    const s = getSelection(), b = s.rangeCount && boxAt(s.anchorNode); if (!b || !el.contains(b)) return;
+    e.preventDefault(); const r = document.createRange(); r.selectNodeContents(b); s.removeAllRanges(); s.addRange(r);
+  });
+  el.addEventListener('beforeinput', e => {
+    if (!/^(delete|insert)/.test(e.inputType) || !cleanDelete(el)) return;
+    e.preventDefault();
+    if (e.inputType === 'insertText' && e.data) document.execCommand('insertText', false, e.data);
+    else if (e.inputType === 'insertParagraph') document.execCommand('insertParagraph');
+  });
+  el.addEventListener('paste', () => { cleanDelete(el); }, true);
   el.addEventListener('pointerdown', e => {
     if (!placing) return;
     const b = placing; rt = rootOf(b);
@@ -2375,6 +2437,14 @@ function openEditor(nodeId, qa, kind, ctx) {
     const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
     const back = e.key === 'Backspace', r = s.getRangeAt(0), inBox = boxAt(r.startContainer);
     const atEdge = el => { const x = document.createRange(); x.selectNodeContents(el); if (back) x.setEnd(r.startContainer, r.startOffset); else x.setStart(r.startContainer, r.startOffset); const f = x.cloneContents(); return !f.textContent && !f.querySelector('img') && f.querySelectorAll('br').length <= (back ? 0 : 1) && f.querySelectorAll('p,li').length <= 1; };
+    if (inBox && !holds(inBox)) {   /* nothing left in the box: one more Delete takes the box away */
+      e.preventDefault(); record(false, el);
+      const near = inBox.previousElementSibling || inBox.nextElementSibling;
+      inBox.remove(); box = null; held = null;
+      if (!el.firstElementChild) el.innerHTML = '<p><br></p>';
+      cursorIn(near && !near.classList.contains('tbox') ? near : el.querySelector(':scope > p') || el);
+      paint(el.parentNode); record(false, el); showBox(); return;
+    }
     if (inBox) { if (atEdge(inBox)) e.preventDefault(); return; }
     let n = r.startContainer; while (n && n !== rt && n.parentNode !== rt) n = n.parentNode;
     const next = n && n !== rt && (back ? n.previousElementSibling : n.nextElementSibling);
