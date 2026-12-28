@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.6';
+const APP_VERSION = 'Phase 5.7';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -651,6 +651,8 @@ function walk(root, paste) {
         if (cpb && SAFE_COLOR.test(cb) && cpb[3] > 0.05 && !(paste && lum(cpb) > 245)) cst += `background-color:${cb};`;
         const bl = st.borderLeftColor, bpc = parseColor(bl);
         if (!paste && st.borderLeftStyle === 'solid' && bpc && SAFE_COLOR.test(bl) && parseFloat(st.borderLeftWidth) >= 3) cst += `border-left:5px solid ${bl};`;
+        if (/^(center|right|justify)$/.test(st.textAlign)) cst += `text-align:${st.textAlign};`;
+        if (/^(middle|bottom)$/.test(st.verticalAlign)) cst += `vertical-align:${st.verticalAlign};`;
         const at = (cs > 1 ? ` colspan="${cs}"` : '') + (rs > 1 ? ` rowspan="${rs}"` : '') + (cst ? ` style="${esc(cst)}"` : '');
         out += `<${tag.toLowerCase()}${at}>${inner}</${tag.toLowerCase()}>`; return;
       }
@@ -1622,6 +1624,10 @@ function tableGrid(t) {
   });
   return g;
 }
+/* the mark on chosen cells is for the eye only: never part of the history or of what is saved */
+const unmarked = h => h.replace(/ class="([^"]*)"/g, (m, c) => { if (!/(^| )csel( |$)/.test(c)) return m; c = c.split(' ').filter(x => x && x !== 'csel').join(' '); return c ? ` class="${c}"` : ''; });
+const oneCell = t => t.rows.length === 1 && t.rows[0].cells.length === 1;
+const CELL_FILLS = ['#FFF4C2', '#FFE0E0', '#E0F2E0', '#DDEEFF', '#EFE3FA', '#FFE7CC', '#EEF1F5', '#FFD54F', '#90CAF9', '#A5D6A7', '#FFFFFF', '#263238', 'none'];
 const newCell = like => { const c = document.createElement(like && like.tagName === 'TH' ? 'th' : 'td'); c.innerHTML = '<br>'; return c; };
 function makeTable(rows, cols, head) {
   const t = document.createElement('table'), b = t.appendChild(document.createElement('tbody'));
@@ -2065,6 +2071,14 @@ function openEditor(nodeId, qa, kind, ctx) {
       <span class="lbl">Table</span>
       ${[['rowAbove', '+Row ↑', 'Row above'], ['rowBelow', '+Row ↓', 'Row below'], ['colLeft', '+Col ←', 'Column left'], ['colRight', '+Col →', 'Column right'], ['delRow', '−Row', 'Delete row'], ['delCol', '−Col', 'Delete column'], ['wider', 'Wider', 'Column wider'], ['narrower', 'Narrow', 'Column narrower'], ['taller', 'Taller', 'Row taller'], ['shorter', 'Shorter', 'Row shorter'], ['autosize', 'Auto', 'Automatic size'], ['select', 'Select', 'Select table'], ['after', 'Below', 'Write below the table'], ['delTable', 'Delete', 'Delete table']].map(([k, l, t]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
     </div>
+    <div class="tblbar cellbar" role="toolbar" aria-label="Table cells" hidden>
+      <span class="lbl" data-ccount>Cells</span>
+      ${[['row', 'Row'], ['col', 'Column'], ['all', 'Whole table'], ['pick', 'Pick cells'], ['clear', 'Unselect']].map(([k, l]) => `<button type="button" class="tact" data-cs="${k}">${l}</button>`).join('')}
+      <span class="lbl">Fill</span>${CELL_FILLS.map(c => `<button type="button" class="bsw" data-cfill="${c}" style="${c === 'none' ? '' : 'background:' + c}" aria-label="${c === 'none' ? 'No fill' : 'Fill ' + c}">${c === 'none' ? '✕' : ''}</button>`).join('')}<input type="color" class="bsw" data-cfillc value="#FFF4C2" title="Any fill colour" aria-label="Any fill colour">
+      <span class="lbl">Text</span>${[['justifyLeft', 'alignL', 'Cell text left'], ['justifyCenter', 'alignC', 'Cell text centre'], ['justifyRight', 'alignR', 'Cell text right']].map(([k, i, t]) => `<button type="button" class="tact" data-ca="${k}" title="${t}" aria-label="${t}">${ic(i, 15)}</button>`).join('')}
+      ${[['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']].map(([k, l]) => `<button type="button" class="tact" data-cv="${k}">${l}</button>`).join('')}
+      <button type="button" class="tact" data-tobox="one">Make it a Box</button><button type="button" class="tact" data-tobox="all">All old boxes → Box</button>
+    </div>
     <div class="tblbar boxbar" role="toolbar" aria-label="Text box" hidden>
       <span class="lbl">Box</span>
       <select data-bsh aria-label="Shape">${BOX_SHAPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
@@ -2110,7 +2124,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   if (edSys) edSys.value = (qa && qa.systemId) || '';
   if (isNote) { eq.innerHTML = note.th ? sanitize(note.th, false) : linesToHtml(note.title); ed.innerHTML = figs.open(note.body); edSys.value = note.systemId || ''; edNT.value = note.tags.join(', '); }
   let edTags = ((qa && qa.tags) || []).slice(), edRev = ((qa && qa.rev) || []).slice(), edSrc = ((qa && qa.src) || []).slice();
-  const snap = () => eq.innerHTML + '\u0000' + ed.innerHTML + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '') + '|' + (edNT ? edNT.value : '');
+  const snap = () => eq.innerHTML + '\u0000' + unmarked(ed.innerHTML) + '\u0000' + edTags.join(',') + '|' + edRev.join(',') + '|' + edSrc.join(',') + '|' + (edSys ? edSys.value : '') + '|' + (edNT ? edNT.value : '');
   const showPills = () => { if (isNote) return; $('#edPills', d).innerHTML = qaPills({ tags: edTags, rev: edRev, src: edSrc }) || '<span class="muted small">None yet</span>'; };
   normaliseBlocks(ed); paint(ed.parentNode); paint(eq.parentNode);
   let base = snap();
@@ -2118,10 +2132,10 @@ function openEditor(nodeId, qa, kind, ctx) {
   /* own undo history (one for each box), because the colour and size tools do not go through the browser's */
   let cur = ed;   /* the box the toolbar works on: the question or the answer */
   const hists = new Map();
-  const resetHistory = () => [ed, eq].forEach(el => hists.set(el, { list: [{ h: el.innerHTML, c: null }], i: 0, at: 0 }));
+  const resetHistory = () => [ed, eq].forEach(el => hists.set(el, { list: [{ h: unmarked(el.innerHTML), c: null }], i: 0, at: 0 }));
   resetHistory();
   const record = (typing, el = cur) => {
-    const H = hists.get(el), h = el.innerHTML, c = caretGet(el);
+    const H = hists.get(el), h = unmarked(el.innerHTML), c = caretGet(el);
     if (h === H.list[H.i].h) return;
     const now = Date.now(), join = typing && now - H.at < 700 && H.i > 0 && H.i === H.list.length - 1;
     H.at = typing ? now : 0;
@@ -2130,7 +2144,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); box = null; boxbar.hidden = boxui.hidden = true; showChip(null); showLnk(null); paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); clearCells(); box = null; boxbar.hidden = boxui.hidden = true; showChip(null); showLnk(null); paint(el.parentNode); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -2138,7 +2152,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     el.addEventListener('beforeinput', e => {
       const H = hists.get(el);
       if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); cur = el; travel(e.inputType === 'historyUndo' ? -1 : 1); }
-      else if (H.list[H.i].h === el.innerHTML) H.list[H.i].c = caretGet(el);
+      else if (H.list[H.i].h === unmarked(el.innerHTML)) H.list[H.i].c = caretGet(el);
     });
     el.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
@@ -2154,9 +2168,124 @@ function openEditor(nodeId, qa, kind, ctx) {
     const n = saved.startContainer, el = n.nodeType === 1 ? n : n.parentNode, c = el.closest('td,th');
     if (c && ed.contains(c)) return c;
     const k = el.childNodes[saved.startOffset];   /* the whole table is selected */
-    return k && k.nodeName === 'TABLE' ? k.querySelector('td,th') : null;
+    return k && k.nodeName === 'TABLE' ? k.querySelector('td,th') : cells[0] && ed.contains(cells[0]) ? cells[0] : null;
   };
-  const tableBar = () => { tblbar.hidden = !cellNow(); };
+  /* chosen table cells */
+  let cells = [], picking = false;
+  const cellbar = $('.cellbar', d), corner = document.createElement('button');
+  corner.type = 'button'; corner.className = 'tcorner'; corner.hidden = true; corner.textContent = '✥'; corner.title = 'Select the whole table'; corner.setAttribute('aria-label', 'Select the whole table');
+  $('.ed-a-wrap', d).appendChild(corner);
+  const markCells = list => {
+    cells.forEach(c => { c.classList.remove('csel'); if (!c.getAttribute('class')) c.removeAttribute('class'); });
+    cells = Array.from(new Set(list)).filter(c => c && ed.contains(c));
+    cells.forEach(c => c.classList.add('csel'));
+  };
+  const clearCells = () => { markCells([]); picking = false; ed.classList.remove('picking'); };
+  const target = () => { cells = cells.filter(c => ed.contains(c)); const one = cellNow(); return cells.length ? cells.slice() : one ? [one] : []; };
+  const tableBar = () => {
+    cells = cells.filter(c => ed.contains(c));
+    const cell = cellNow(), t = cell && cell.closest('table');
+    tblbar.hidden = cellbar.hidden = !cell; corner.hidden = !cell;
+    if (!cell) return;
+    $('[data-ccount]', cellbar).textContent = cells.length ? `${cells.length} selected` : 'Cells';
+    $('[data-cs="pick"]', cellbar).classList.toggle('on', picking);
+    $('[data-tobox="one"]', cellbar).hidden = !(oneCell(t) && t.parentNode === ed);
+    $('[data-tobox="all"]', cellbar).hidden = !(Array.from(ed.querySelectorAll(':scope > table')).filter(oneCell).length > 1);
+    const w = corner.parentNode, a = w.getBoundingClientRect(), r = t.getBoundingClientRect();
+    Object.assign(corner.style, { left: Math.max(1, r.left - a.left + w.scrollLeft - 13) + 'px', top: Math.max(1, r.top - a.top + w.scrollTop - 13) + 'px' });
+  };
+  /* the rectangle between two cells, or all the rows or columns of the chosen ones */
+  const spread = (kind, from, to) => {
+    const t = from[0].closest('table'), g = tableGrid(t), rs = new Set(), cs = new Set();
+    [...from, ...(to ? [to] : [])].forEach(x => g.forEach((row, r) => row.forEach((c, j) => { if (c === x) { rs.add(r); cs.add(j); } })));
+    const out = [], R = [Math.min(...rs), Math.max(...rs)], C = [Math.min(...cs), Math.max(...cs)];
+    g.forEach((row, r) => row.forEach((c, j) => {
+      if (kind === 'all' || (kind === 'row' && rs.has(r)) || (kind === 'col' && cs.has(j)) || (kind === 'rect' && r >= R[0] && r <= R[1] && j >= C[0] && j <= C[1])) out.push(c);
+    }));
+    return out;
+  };
+  const choose = list => {
+    if (!list.length) return;
+    markCells(list);
+    cur = ed; ed.focus({ preventScroll: true });
+    const r = document.createRange(); r.selectNodeContents(list[0]); r.collapse(true);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange();
+    tableBar();
+  };
+  corner.addEventListener('mousedown', e => e.preventDefault());
+  corner.addEventListener('click', e => { e.stopPropagation(); const c = cellNow(); if (c) choose(spread('all', [c])); });
+  /* do the same thing to the writing of every chosen cell */
+  const eachCell = fn => {
+    const list = target();
+    withSel(() => {
+      list.forEach(c => { const r = document.createRange(); r.selectNodeContents(c); const s = getSelection(); s.removeAllRanges(); s.addRange(r); fn(c); });
+      if (list[0]) cursorIn(list[0]);
+    });
+  };
+  const INLINE_CMD = { bold: 'b', italic: 'i', underline: 'u', strikeThrough: 's' };
+  const alignCells = cmd => {
+    const v = { justifyLeft: '', justifyCenter: 'center', justifyRight: 'right', justifyFull: 'justify' }[cmd];
+    eachCell(c => { c.style.textAlign = v; c.querySelectorAll('p,li,h3,h4,div').forEach(x => { x.style.textAlign = ''; if (!x.getAttribute('style')) x.removeAttribute('style'); }); if (!c.getAttribute('style')) c.removeAttribute('style'); });
+  };
+  /* returns true when the command was meant for the chosen cells */
+  const cellCommand = cmd => {
+    if (!cells.length || cur !== ed) return false;
+    if (/^justify/.test(cmd)) alignCells(cmd);
+    else if (cmd === 'removeFormat') eachCell(() => formatSelection(ed, 'clear'));
+    else if (INLINE_CMD[cmd]) {
+      const k = INLINE_CMD[cmd], texts = [];
+      cells.forEach(c => { const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.nodeValue.trim()) texts.push(n); });
+      const on = !(texts.length && texts.every(n => fmtOf(n, ed)[k]));
+      eachCell(() => formatSelection(ed, { [k]: on ? true : null }));
+    } else return false;
+    return true;
+  };
+  const fillCells = c => { const list = target(); withSel(() => list.forEach(x => { x.style.backgroundColor = c === 'none' ? '' : c; if (!x.getAttribute('style')) x.removeAttribute('style'); })); };
+  /* an old one-cell box becomes a text box: it hugs its writing and can be resized and moved */
+  const toBox = which => {
+    const cell = cellNow(); if (!cell) return;
+    const list = (which === 'all' ? Array.from(ed.querySelectorAll(':scope > table')) : [cell.closest('table')]).filter(t => t.parentNode === ed && oneCell(t));
+    if (!list.length) return;
+    clearCells(); cur = ed;
+    let first = null;
+    withSel(() => list.forEach(t => {
+      const c = t.rows[0].cells[0], b = document.createElement('div'), fill = c.style.backgroundColor, line = c.style.borderLeftColor;
+      b.className = `tbox sh-round pos-in ${line || !fill ? 'bd-solid' : 'bd-none'}`;
+      [['x', 0], ['y', 0], ['w', 100], ['h', 30]].forEach(([k, v]) => b.setAttribute('data-' + k, v));
+      if (fill) b.style.backgroundColor = fill;
+      b.style.borderColor = line || '#C9A227';
+      c.querySelectorAll('.tbox').forEach(x => { x.replaceWith(...x.childNodes); });
+      let p = null;
+      Array.from(c.childNodes).forEach(n => {
+        if (isBlock(n)) { p = null; b.appendChild(n); return; }
+        if (!p) { if (!n.textContent.trim() && n.nodeName !== 'IMG') return; p = document.createElement('p'); if (c.style.textAlign) p.style.textAlign = c.style.textAlign; b.appendChild(p); }
+        p.appendChild(n);
+      });
+      if (!b.firstChild) b.innerHTML = '<p><br></p>';
+      t.replaceWith(b);
+      if (!b.nextElementSibling) lineAfter(b);
+      first = first || b;
+    }));
+    if (first) { box = held = first; paint(ed.parentNode); cursorIn(first.querySelector('p,li,td') || first); saved = getSelection().getRangeAt(0).cloneRange(); tableBar(); showBox(); }
+    toast(list.length > 1 ? `${list.length} boxes changed` : 'Changed to a box');
+  };
+  cellbar.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  cellbar.addEventListener('click', e => {
+    e.stopPropagation();
+    const k = a => e.target.closest(`[${a}]`);
+    if (k('data-cs')) {
+      const op = k('data-cs').dataset.cs, list = target();
+      if (op === 'clear') clearCells();
+      else if (op === 'pick') { picking = !picking; ed.classList.toggle('picking', picking); if (picking && !cells.length) markCells(list); }
+      else if (list.length) return choose(spread(op, list));
+      return tableBar();
+    }
+    if (k('data-cfill')) return fillCells(k('data-cfill').dataset.cfill);
+    if (k('data-ca')) { cur = ed; return alignCells(k('data-ca').dataset.ca); }
+    if (k('data-cv')) { const v = k('data-cv').dataset.cv, list = target(); cur = ed; return withSel(() => list.forEach(c => { c.style.verticalAlign = v === 'top' ? '' : v; if (!c.getAttribute('style')) c.removeAttribute('style'); })); }
+    if (k('data-tobox')) toBox(k('data-tobox').dataset.tobox);
+  });
+  cellbar.addEventListener('change', e => { if (e.target.matches('[data-cfillc]')) { cur = ed; fillCells(e.target.value); } });
   const lineAfter = t => {
     let p = t.nextElementSibling;
     if (!p || p.tagName !== 'P') { p = document.createElement('p'); p.innerHTML = '<br>'; t.after(p); }
@@ -2165,8 +2294,8 @@ function openEditor(nodeId, qa, kind, ctx) {
   const tableAct = op => {
     const cell = cellNow(); if (!cell) return;
     const t = cell.closest('table');
-    if (op === 'select') { ed.focus(); const r = document.createRange(); r.selectNode(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); return; }
-    cur = ed;
+    if (op === 'select') { ed.focus(); const r = document.createRange(); r.selectNode(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); markCells(spread('all', [cell])); tableBar(); return; }
+    clearCells(); cur = ed;
     withSel(() => {
       if (op === 'after') return cursorIn(lineAfter(t));
       if (op === 'delTable') { const p = lineAfter(t); t.remove(); return cursorIn(p); }
@@ -2623,6 +2752,46 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (p && lineAt({ target: e.target, clientX: p.clientX, clientY: p.clientY, pointerType: 'touch' })) e.preventDefault();
   }, { passive: false });
 
+  /* choosing cells: drag across them, Shift-click, or tap them one by one with "Pick cells" */
+  ed.addEventListener('pointerdown', e => {
+    if (e.button || e.defaultPrevented) return;
+    const cell = e.target.closest && e.target.closest('td,th');
+    if (!cell || !ed.contains(cell)) { if (cells.length || picking) { clearCells(); tableBar(); } return; }
+    const t = cell.closest('table');
+    if (picking && cells.length && cells[0].closest('table') === t) {
+      e.preventDefault(); markCells(cells.includes(cell) ? cells.filter(c => c !== cell) : [...cells, cell]); return tableBar();
+    }
+    if (picking) { e.preventDefault(); return choose([cell]); }
+    const from = cells[0] || cellNow();
+    if (e.shiftKey && from && from.closest('table') === t) { e.preventDefault(); return choose(spread('rect', [from], cell)); }
+    if (cells.length) { clearCells(); tableBar(); }
+    if (e.pointerType === 'touch') return;
+    let wide = false;
+    const move = m => {
+      const at = document.elementFromPoint(m.clientX, m.clientY), over = at && at.closest('td,th');
+      if (!over || over.closest('table') !== t || (!wide && over === cell)) return;
+      wide = true; ed.classList.add('cellsel'); getSelection().removeAllRanges(); markCells(spread('rect', [cell], over));
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      ed.classList.remove('cellsel');
+      if (wide) choose(cells.slice());
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+  ed.addEventListener('keydown', e => {
+    if (!cells.length || ['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
+    if (e.metaKey || e.ctrlKey) {
+      const cmd = { b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()];
+      if (cmd) { e.preventDefault(); cur = ed; cellCommand(cmd); }
+      return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && cells.length > 1 && getSelection().isCollapsed) {
+      e.preventDefault(); cur = ed; const list = cells.slice(); withSel(() => { list.forEach(c => { c.innerHTML = '<br>'; }); cursorIn(list[0]); }); return;
+    }
+    clearCells(); tableBar();
+  });
+
   /* symbols, emoji and badges: go in at the cursor, in the question or the answer */
   const symbox = $('.symbox', d), symq = $('.sym-q', d), symgrid = $('.sym-grid', d), symbtn = $('[data-sym]', d);
   let symCat = (ST.recentSym || []).length ? 'recent' : SYM_CATS[1].id, word = 'FCPS';
@@ -2707,9 +2876,9 @@ function openEditor(nodeId, qa, kind, ctx) {
   const pick = el => { if (el === fig) return; fig = el; showFig(); };
   const topOf = n => { while (n && n.parentNode !== ed && !(n.parentNode && n.parentNode.classList.contains('tbox'))) n = n.parentNode; return n; };
   ed.addEventListener('click', e => { cur = ed; pick(e.target.tagName === 'IMG' ? e.target : null); });
-  ed.addEventListener('input', () => showFig());
+  ed.addEventListener('input', () => { showFig(); tableBar(); });
   ed.addEventListener('load', () => showFig(), true);
-  const onSize = () => showFig(); window.addEventListener('resize', onSize);
+  const onSize = () => { showFig(); tableBar(); }; window.addEventListener('resize', onSize);
   frange.addEventListener('input', () => { if (fig) setFig(+frange.value); });
   frange.addEventListener('change', () => record(false, ed));
   handle.addEventListener('pointerdown', e => {
@@ -2831,12 +3000,14 @@ function openEditor(nodeId, qa, kind, ctx) {
     pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
   };
   const applyColor = (kind, c) => {
-    withSel(() => formatSelection(cur, { [kind === 'fore' ? 'color' : 'bg']: c === 'none' ? null : c }));
+    const patch = { [kind === 'fore' ? 'color' : 'bg']: c === 'none' ? null : c };
+    if (cells.length && cur === ed) eachCell(() => formatSelection(ed, patch));
+    else withSel(() => formatSelection(cur, patch));
     if (c !== 'none') { ST[kind === 'fore' ? 'lastFore' : 'lastBack'] = c; saveST(); $(`[data-bar="${kind}"]`, d).style.background = c; }
     pal.hidden = true;
   };
   const applyBox = c => {
-    withSel(() => cellsIn(cur, saved).forEach(x => { x.style.backgroundColor = c === 'none' ? '' : c; if (!x.getAttribute('style')) x.removeAttribute('style'); }));
+    withSel(() => (cells.length ? cells : cellsIn(cur, saved)).forEach(x => { x.style.backgroundColor = c === 'none' ? '' : c; if (!x.getAttribute('style')) x.removeAttribute('style'); }));
     pal.hidden = true;
   };
   pal.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
@@ -2862,6 +3033,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (c) {
       const cmd = c.dataset.cmd;
       if (cmd === 'undo' || cmd === 'redo') travel(cmd === 'undo' ? -1 : 1);
+      else if (cellCommand(cmd)) return;
       else if (cmd === 'removeFormat') withSel(() => { if (!formatSelection(cur, 'clear')) toast('Select the text first'); });
       else withSel(() => document.execCommand(cmd, false, c.dataset.val || null));
       return;
@@ -2892,6 +3064,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   d.addEventListener('change', e => {
     const s = e.target.closest('[data-sel]'); if (!s || !s.value) return;
     const v = s.value, kind = s.dataset.sel;
+    if (cells.length && cur === ed && (kind === 'font' || kind === 'size')) return eachCell(() => formatSelection(ed, { [kind]: v === 'default' ? null : kind === 'size' ? v + 'px' : v }));
     withSel(() => {
       if (kind === 'font') formatSelection(cur, { font: v === 'default' ? null : v });
       else if (kind === 'size') formatSelection(cur, { size: v === 'default' ? null : v + 'px' });
@@ -2986,7 +3159,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     } catch (e) { return; }
     reindex(); flashId = rec.id;
     if (next) {
-      eq.innerHTML = ''; ed.innerHTML = ''; paint(eq.parentNode); paint(ed.parentNode); box = null; showBox(); fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
+      clearCells(); eq.innerHTML = ''; ed.innerHTML = ''; tableBar(); paint(eq.parentNode); paint(ed.parentNode); box = null; showBox(); fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
   if (!isNote) { d.showModal(); paint(ed.parentNode); base = snap(); resetHistory(); (qa ? ed : eq).focus(); return; }

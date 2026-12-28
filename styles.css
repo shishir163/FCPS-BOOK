@@ -212,7 +212,8 @@ svg.ic { display: block; flex: none; }
 .rich table { border-collapse: collapse; margin: .6em 0 1em; max-width: 100%; display: block; overflow-x: auto; }
 .rich th, .rich td { border: 1px solid var(--line); padding: 6px 10px; vertical-align: top; text-align: left; }
 .rich th { background: var(--surface2); }
-.rich td[style*="background-color"], .rich th[style*="background-color"] { color: #1B1B1B; padding: 10px 14px; }
+.rich td[style*="background-color"], .rich th[style*="background-color"] { color: #1B1B1B; }
+.rich tr > td[style*="border-left"]:only-child { padding: 10px 14px; }
 .rich td[style*="border-left"] { border-radius: 4px; }
 .rich table:has(td[style*="border-left"]) { display: table; width: 100%; }
 .rich code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: var(--surface2); padding: 1px 5px; border-radius: 5px; }
@@ -751,3 +752,12 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 #backBar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 150; display: flex; gap: 6px; white-space: nowrap; box-shadow: 0 8px 26px rgba(0,0,0,.3); border-radius: 12px; }
 #backBar[hidden] { display: none; }
 @media print { #backBar { display: none !important; } .rich .qlink { text-decoration: none; } .rich .qlink::after { content: none; } }
+
+/* choosing table cells (5.7) */
+.rich td.csel, .rich th.csel { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 999px rgba(33, 115, 220, .2); }
+.rich.cellsel, .rich.cellsel *, .rich.picking td, .rich.picking th { user-select: none; -webkit-user-select: none; }
+.rich.picking td, .rich.picking th { cursor: cell; }
+.tcorner { position: absolute; z-index: 5; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 13px; line-height: 1; cursor: pointer; box-shadow: 0 1px 5px rgba(0,0,0,.35); }
+.tcorner[hidden], .cellbar [hidden] { display: none; }
+.cellbar .bsw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); flex: none; font-size: 11px; color: var(--ink); cursor: pointer; }
+.cellbar input.bsw { border-radius: 5px; width: 26px; }
