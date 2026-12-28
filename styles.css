@@ -543,3 +543,42 @@ h1.pr-q { white-space: pre-wrap; }
   #printArea tr { break-inside: avoid; }
   #printArea h1, #printArea h3, #printArea h4 { break-after: avoid; }
 }
+
+/* ---------- table sizes, symbols, scrolling editor (4.8) ---------- */
+.rich th, .rich td { overflow-wrap: break-word; word-break: normal; }   /* words are not cut in narrow columns */
+.rich table:has(> colgroup) { display: table; width: 100%; }
+@media (max-width: 600px) {
+  .main .rich table:has(> colgroup) { display: block; }
+  .main .rich col { width: auto !important; }
+}
+/* the question scrolls away and the toolbar stays, so the answer gets the whole window */
+.ed-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; overscroll-behavior: contain; }
+.ed-scroll > * { flex: none; }
+.ed-bars { position: sticky; top: 0; z-index: 15; }
+.ed-scroll > .ed-a-wrap { flex: 1 0 auto; overflow: visible; }
+.ed-scroll .editable { min-height: 55vh; }
+.ed-scroll .qedit { max-height: none; }
+.sym-btn { font-size: 19px; }
+.tb .tbtn.on { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.symbox { position: absolute; z-index: 30; right: 12px; bottom: 12px; width: min(430px, calc(100% - 24px)); height: min(390px, 62%); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0,0,0,.35); user-select: none; -webkit-user-select: none; }
+.symbox[hidden] { display: none; }
+.sym-top { display: flex; gap: 8px; }
+.sym-top input, .sym-word { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 16px; }
+.sym-cats { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 4px; }
+.sym-cats button { flex: none; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); font-size: 13px; white-space: nowrap; }
+.sym-cats button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.sym-grid { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; }
+.sym-grid .sym { min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font-size: 23px; }
+.sym-grid .sym:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.sym-grid .sym.line { font-size: 16px; }
+.sym-grid .sym-badge { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; }
+.sym-letters { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.sym-word { flex: none; }
+.sym-styles { display: flex; flex-direction: column; gap: 6px; }
+.sym-word-b { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); font-size: 19px; text-align: left; overflow-wrap: anywhere; }
+.sym-word-b small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 899px) { .symbox { left: 8px; right: 8px; bottom: 8px; width: auto; height: 46%; } }
+.tb .sep { margin: 0 2px; }
+.tb select { max-width: 128px; }
+.tb select[data-sel="size"], .tb select[data-sel="block"] { max-width: 108px; }
+@media (min-width: 900px) { .tblbar { flex-wrap: wrap; } }

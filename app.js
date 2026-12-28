@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 4.7';
+const APP_VERSION = 'Phase 4.8';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -589,7 +589,10 @@ function walk(root, paste) {
       case 'LI': out += `<li${align()}>${inner}</li>`; return;
       case 'BLOCKQUOTE': out += `<blockquote>${inner}</blockquote>`; return;
       case 'TABLE': out += `<table>${inner}</table>`; return;
-      case 'THEAD': case 'TBODY': case 'TFOOT': case 'TR': out += `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`; return;
+      case 'THEAD': case 'TBODY': case 'TFOOT': out += `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`; return;
+      case 'TR': { const h = !paste && /^\d{2,3}px$/.test(st.height || '') ? ` style="height:${st.height}"` : ''; out += `<tr${h}>${inner}</tr>`; return; }
+      case 'COLGROUP': if (!paste) out += `<colgroup>${inner}</colgroup>`; return;
+      case 'COL': { const w = /^(\d+(\.\d+)?)%$/.exec(st.width || ''); if (!paste) out += w ? `<col style="width:${w[1]}%">` : '<col>'; return; }
       case 'TH': case 'TD': {
         const cs = parseInt(n.getAttribute('colspan'), 10), rs = parseInt(n.getAttribute('rowspan'), 10);
         let cst = '';   /* shaded boxes: keep the background and the coloured left bar */
@@ -1546,12 +1549,52 @@ function makeTable(rows, cols, head) {
   }
   return t;
 }
+/* column widths are kept as percentages in a <colgroup>; a table without one sizes itself */
+const colsOf = t => { const g = t.querySelector(':scope > colgroup'); return g ? Array.from(g.children) : null; };
+function colShares(t) {
+  const g = tableGrid(t), nC = Math.max(...g.map(x => x.length)), w = [];
+  for (let j = 0; j < nC; j++) {
+    const row = g.find(x => x[j] && x[j].colSpan === 1) || g.find(x => x[j]);
+    w[j] = row ? row[j].offsetWidth / row[j].colSpan : 40;
+  }
+  const sum = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map(x => x * 100 / sum);
+}
+function setCols(t, shares) {
+  let g = t.querySelector(':scope > colgroup');
+  if (!g) { g = document.createElement('colgroup'); t.prepend(g); }
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  g.innerHTML = '';
+  shares.forEach(x => { const c = document.createElement('col'); c.style.width = +(x * 100 / sum).toFixed(2) + '%'; g.appendChild(c); });
+}
+const sharesNow = t => { const c = colsOf(t); return c && c.every(x => x.style.width) ? c.map(x => parseFloat(x.style.width)) : colShares(t); };
+/* move the line between column j and j+1 by d percent */
+function moveLine(t, shares, j, d) {
+  const s = shares.slice(), both = s[j] + s[j + 1], min = Math.min(4, both / 2);
+  s[j] = Math.min(both - min, Math.max(min, s[j] + d)); s[j + 1] = both - s[j];
+  setCols(t, s);
+}
+function sizeTable(cell, op) {
+  const t = cell.closest('table'), g = tableGrid(t), tr = cell.parentNode, nC = Math.max(...g.map(x => x.length));
+  if (op === 'wider' || op === 'narrower') {
+    if (nC < 2) return;
+    const c = g[tr.rowIndex].indexOf(cell), last = c + cell.colSpan - 1, j = last < nC - 1 ? last : c - 1, mine = last < nC - 1 ? 1 : -1;
+    if (j >= 0) moveLine(t, sharesNow(t), j, (op === 'wider' ? 4 : -4) * mine);
+  } else if (op === 'taller' || op === 'shorter') {
+    const h = Math.min(600, Math.max(30, tr.offsetHeight + (op === 'taller' ? 16 : -16)));
+    tr.style.height = Math.round(h) + 'px';
+  } else if (op === 'autosize') {
+    const cg = t.querySelector(':scope > colgroup'); if (cg) cg.remove();
+    Array.from(t.rows).forEach(r => r.removeAttribute('style'));
+  }
+}
 const cellAfter = (grid, tr, r, c) => Array.from(tr.cells).find(x => grid[r].indexOf(x) >= c) || null;
 /* op: rowAbove, rowBelow, colLeft, colRight, delRow, delCol. Returns the cell to put the cursor in (null: table gone). */
 function editTable(cell, op) {
   const t = cell.closest('table'), g = tableGrid(t), rows = Array.from(t.rows), nR = rows.length, nC = Math.max(...g.map(x => x.length));
   const r = cell.parentNode.rowIndex, c = g[r].indexOf(cell);
   let target = cell;
+  const shares = colsOf(t) ? sharesNow(t) : null;   /* read before the table changes */
   if (op === 'rowAbove' || op === 'rowBelow') {
     const at = op === 'rowAbove' ? r : r + cell.rowSpan, tr = document.createElement('tr'), seen = new Set();
     target = null;
@@ -1570,6 +1613,7 @@ function editTable(cell, op) {
       const n = newCell(left || right);
       tr.insertBefore(n, cellAfter(g, tr, i, at)); if (i === r) target = n;
     });
+    if (shares) { shares.splice(at, 0, 100 / (nC + 1)); setCols(t, shares); }
   } else if (op === 'delRow') {
     new Set(g[r]).forEach(x => {
       if (x.rowSpan < 2) return;
@@ -1585,6 +1629,7 @@ function editTable(cell, op) {
     new Set(g.map(x => x[c]).filter(Boolean)).forEach(x => { if (x.colSpan > 1) x.colSpan--; else x.remove(); });
     Array.from(t.rows).forEach(tr => { if (!tr.cells.length) tr.remove(); });
     if (!t.rows.length) { t.remove(); return null; }
+    if (shares) { shares.splice(c, 1); setCols(t, shares); }
     const g2 = tableGrid(t), row = g2[Math.min(r, g2.length - 1)];
     target = row[Math.min(c, row.length - 1)];
   }
@@ -1685,6 +1730,62 @@ const titleBlock = (it, tag, cls) => {
   return r ? `<div class="${cls ? cls + ' ' : ''}rich qtext">${r}</div>` : `<${tag}${cls ? ` class="${cls}"` : ''}>${it.kind ? esc(it.title) : qHtml(it.q)}</${tag}>`;
 };
 
+/* ============================== symbols, emoji and badges ============================== */
+/* "character search words" separated by | */
+const symList = s => s.split('|').map(x => { const i = x.indexOf(' '); const c = i < 0 ? x : x.slice(0, i); return { key: c, text: c, words: i < 0 ? '' : x.slice(i + 1) }; });
+const TONE = { red: ['#B71C1C', '#FFE0E0'], orange: ['#A04000', '#FFE7CC'], yellow: ['#6B5200', '#FFF1A8'], green: ['#1B5E20', '#DDF2DD'], blue: ['#0D47A1', '#DCEBFF'], purple: ['#4A148C', '#EEE0FA'], grey: ['#263238', '#E6EAEE'] };
+const badges = (tone, s) => s.split('|').map(t => ({ key: 'b:' + t, text: t, badge: true, fg: TONE[tone][0], bg: TONE[tone][1], words: t.toLowerCase() + ' badge label' }));
+
+const SYM_CATS = [
+  { id: 'recent', name: 'Recent', items: [] },
+  { id: 'important', name: 'Important', items: [
+    ...badges('red', 'MUST|IMPORTANT|DANGER|CONTRAINDICATED'), ...badges('orange', 'CAUTION|HIGH YIELD|REPEAT'), ...badges('yellow', 'NOTE|REMEMBER|KEY POINT'),
+    ...badges('green', 'DONE|TIP'), ...badges('blue', 'EXAM|WRITTEN|VIVA|OSPE|LONG CASE|SHORT CASE'),
+    ...symList('⭐ star important favourite|🌟 glowing star|❗ exclamation must important|‼️ double exclamation|❓ question|⚠️ warning caution|🚫 no forbidden contraindicated|⛔ stop no entry|❌ cross wrong no|✅ tick check done correct|✔️ tick check|☑️ checkbox tick|🔴 red circle|🟠 orange circle|🟡 yellow circle|🟢 green circle|🔵 blue circle|🟣 purple circle|📌 pin|📍 location pin|🔥 fire hot|💯 hundred|🎯 target aim|🔑 key|💡 light bulb idea tip|🚨 siren alarm emergency|🏆 trophy|🥇 medal first') ] },
+  { id: 'exams', name: 'Exams', items: [
+    ...badges('blue', 'FCPS|BCPS|MD|BMU'), ...badges('green', 'DA|MCPS'), ...badges('purple', 'FRCA|EDAIC'), ...badges('grey', 'PAPER 1|PAPER 2|JANUARY|JULY|FINAL|MIDTERM'),
+    ...symList('🎓 graduation exam degree|📝 memo exam writing|🗓️ calendar date|⏰ alarm time|⏳ hourglass time|📊 chart result|📈 chart up increase|📉 chart down decrease') ] },
+  { id: 'arrows', name: 'Arrows and marks', items: symList('→ right arrow|← left arrow|↑ up arrow increase|↓ down arrow decrease|↔ both arrow|↕ up down arrow|⇒ double right arrow implies|⇔ double arrow|⇧ up|⇩ down|↗ rising|↘ falling|↺ cycle repeat|⟶ long arrow|➡️ right arrow colour|⬅️ left arrow colour|⬆️ up arrow colour|⬇️ down arrow colour|🔄 cycle repeat|➤ pointer|▶ play|▸ small play bullet|• bullet|◦ hollow bullet|▪ square bullet|◆ diamond|◇ hollow diamond|★ black star|☆ white star|✓ tick|✗ cross|✦ sparkle|❖ diamond flower|☐ empty box|☑ ticked box|※ reference|§ section|¶ paragraph|© copyright|® registered|™ trademark') },
+  { id: 'lines', name: 'Dividers', items: symList('──────────── line divider|━━━━━━━━━━━━ thick line divider|════════════ double line divider|┈┈┈┈┈┈┈┈┈┈┈┈ dotted line divider|- - - - - - - - - dashed line divider|• • • • • dots divider|✦ ✦ ✦ sparkle divider|★ ★ ★ star divider|❖ ❖ ❖ diamond divider|〰️〰️〰️〰️〰️ wave divider|➖➖➖➖➖ bar divider|🔹🔹🔹🔹🔹 blue divider|🔸🔸🔸🔸🔸 orange divider') },
+  { id: 'maths', name: 'Maths and money', items: symList('+ plus add|− minus subtract|× multiply multiplication|÷ divide division|± plus minus|= equal|≠ not equal|≈ approximately|≡ identical|% percent percentage|‰ per mille|< less than|> greater than more than|≤ less than or equal|≥ greater than or equal more than or equal|≪ much less|≫ much greater|∝ proportional|∞ infinity|√ square root|∑ sum|∫ integral|∂ partial|∆ delta change|° degree|µ micro|α alpha|β beta|γ gamma|δ small delta|θ theta|λ lambda|π pi|ρ rho density|σ sigma|τ tau time constant|η eta viscosity|φ phi|ω omega|Ω ohm|² squared|³ cubed|⁺ superscript plus|⁻ superscript minus|₂ subscript two|½ half|⅓ third|¼ quarter|¾ three quarters|∴ therefore|∵ because|$ dollar money|৳ taka money|€ euro money|£ pound money|¥ yen money|₹ rupee money|💰 money bag|💵 dollar note money|💳 card payment|🪙 coin') },
+  { id: 'medical', name: 'Medical', items: symList('🩺 stethoscope doctor medical|👨‍⚕️ doctor man|👩‍⚕️ doctor woman nurse|🧑‍⚕️ doctor nurse health worker|🧑‍🔬 scientist|🏥 hospital|🚑 ambulance emergency|⚕️ medical symbol|✚ medical cross|➕ plus cross|💊 capsule tablet pill drug medicine|💉 injection syringe vaccine|🧴 bottle syrup lotion|🥄 spoon syrup dose|🍼 bottle feeding baby|🩸 blood drop transfusion|🫀 heart organ cardiac|🫁 lungs respiratory airway|🧠 brain neuro|🦴 bone orthopaedic|🦷 tooth dental|👁️ eye|👂 ear|👃 nose airway|👄 mouth airway|🧬 dna genetics|🦠 virus bacteria infection|🧫 petri culture|🧪 test tube lab|🔬 microscope lab|🌡️ thermometer temperature fever|🩹 plaster dressing|🩻 x-ray imaging|🛏️ bed icu ward|♿ wheelchair|🤰 pregnant obstetric|👶 baby paediatric neonate|🧓 elderly old|⚖️ weight balance scale|❤️‍🩹 healing heart|🧯 extinguisher fire safety|☢️ radiation|☣️ biohazard') },
+  { id: 'ot', name: 'Anaesthesia and ICU', items: [
+    ...badges('blue', 'OT|ICU|HDU|PACU|GA|RA|SPINAL|EPIDURAL|BLOCK'), ...badges('green', 'AIRWAY|ETT|LMA|DLT|LARYNGOSCOPE|BRONCHOSCOPE|VENTILATOR|ANAESTHESIA MACHINE|VAPORISER|CAPNOGRAPHY'),
+    ...badges('purple', 'MONITOR|ARTERIAL LINE|CVC|IV|INFUSION PUMP|DEFIBRILLATOR|ABG|ECG|USG|CRRT'), ...badges('red', 'EMERGENCY|CRISIS|CPR'),
+    ...symList('😷 mask anaesthesia ot|💨 gas vapour flow|🛢️ cylinder gas oxygen|💧 drip fluid drop|💉 injection syringe|🫁 lungs ventilation|🫀 heart monitoring|📟 monitor pager|📈 trace waveform|🔌 power plug supply|🔋 battery|⚡ shock defibrillation electricity|🧤 gloves sterile|🥼 apron gown coat|✂️ scissors surgery|🔪 knife scalpel surgery|🪡 needle suture|🔦 torch light laryngoscope|⏱️ stopwatch timer|😴 sleep sedation') ] },
+  { id: 'study', name: 'Study things', items: symList('📕 red book|📗 green book|📘 blue book|📙 orange book|📚 books|📖 open book|📓 notebook khata|📒 ledger khata|📔 notebook|🗒️ notepad|📋 clipboard|📄 page document|✏️ pencil|🖊️ pen|🖋️ fountain pen|🖍️ crayon|🖌️ brush|📏 ruler|📐 triangle ruler|📎 paper clip|🔖 bookmark|🏷️ label tag|🗂️ folder dividers|📁 folder|🔍 search magnifier|🧮 abacus calculate|💻 laptop computer|🖥️ desktop computer|📱 mobile phone|☎️ telephone|📞 phone receiver call|✉️ envelope mail|🔢 numbers') },
+  { id: 'faces', name: 'Faces and hands', items: symList('😀 happy smile|😊 smile pleased|😄 laugh|😂 tears of joy|😉 wink|😍 love eyes|🥰 loved|😎 cool|🤩 excited|🥳 party celebrate|🤔 thinking|😐 neutral|🙄 eye roll|😕 confused|😟 worried|😢 sad cry|😭 crying|😡 angry|😱 scared shock|😰 anxious sweat|🤯 mind blown|😴 sleeping|🤒 fever sick|🤕 injured|🤢 nausea|🤮 vomit|🥵 hot hyperthermia|🥶 cold hypothermia|🤓 study nerd|👍 thumbs up good|👎 thumbs down bad|👏 clap|🙏 pray thanks|💪 strong|👉 point right|👈 point left|👆 point up|👇 point down|✍️ writing hand|👌 ok') },
+  { id: 'love', name: 'Love and party', items: symList('❤️ red heart love|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|🤍 white heart|💖 sparkling heart|💔 broken heart|🎈 balloon birthday|🎂 birthday cake|🧁 cupcake|🎉 party popper celebrate|🎊 confetti|🎁 gift present birthday|🕯️ candle|🌹 rose flower|🌸 blossom flower|🌻 sunflower|✨ sparkles|💫 dizzy star|🌈 rainbow') },
+  { id: 'animals', name: 'Animals', items: symList('🐱 cat face|🐈 cat|🐶 dog face|🐕 dog|🐄 cow|🐮 cow face|🐐 goat|🐑 sheep|🐎 horse|🐘 elephant|🐅 tiger|🦁 lion|🐒 monkey|🐇 rabbit|🐁 mouse|🐸 frog|🐍 snake|🐢 turtle slow|🐟 fish|🐬 dolphin|🐦 bird|🦅 eagle|🦉 owl night|🐓 rooster|🦆 duck|🦋 butterfly|🐝 bee|🕷️ spider|🐜 ant') },
+  { id: 'things', name: 'Play, places, things', items: symList('⚽ football play|🏏 cricket play|🏀 basketball|🏸 badminton|🎾 tennis|🏓 table tennis|🎲 dice|🧩 puzzle|🪁 kite|🧸 teddy toy|🎮 game|♟️ chess|🏠 house home|🏢 office building|🏬 department store building|🏫 school building|🕌 mosque|🏛️ institute college building|🚗 car|✈️ plane|🔊 speaker sound loud|🔉 sound|🔇 mute silent|🔔 bell|🎵 music note|▶️ play button|⏸️ pause button|⏹️ stop button|⏺️ record button|💡 light|🔆 bright|☀️ sun day|🌙 moon night|⚡ lightning electricity|🔒 lock|🔓 unlock|⚙️ gear setting|🧲 magnet|☕ tea coffee|🍎 apple') },
+  { id: 'numbers', name: 'Numbers', items: symList('① one|② two|③ three|④ four|⑤ five|⑥ six|⑦ seven|⑧ eight|⑨ nine|⑩ ten|❶ one black|❷ two black|❸ three black|❹ four black|❺ five black|❻ six black|❼ seven black|❽ eight black|❾ nine black|❿ ten black|1️⃣ one key|2️⃣ two key|3️⃣ three key|4️⃣ four key|5️⃣ five key|6️⃣ six key|7️⃣ seven key|8️⃣ eight key|9️⃣ nine key|🔟 ten key|Ⅰ roman one|Ⅱ roman two|Ⅲ roman three|Ⅳ roman four|Ⅴ roman five|ⓐ a circle|ⓑ b circle|ⓒ c circle|ⓓ d circle|ⓔ e circle') },
+  { id: 'letters', name: 'Capital letters', items: [] }
+];
+const symAll = new Map();
+SYM_CATS.forEach(c => c.items.forEach(it => { if (!symAll.has(it.key)) symAll.set(it.key, it); }));
+const symByKey = k => symAll.get(k);
+const symFind = q => Array.from(symAll.values()).filter(it => it.text === q || q.split(/\s+/).every(w => it.words.includes(w))).slice(0, 80);
+const symButton = it => it.badge
+  ? `<button type="button" class="sym-badge" data-key="${esc(it.key)}" style="color:${it.fg};background:${it.bg}">${esc(it.text)}</button>`
+  : `<button type="button" class="sym${it.text.length > 6 ? ' line' : ''}" data-key="${esc(it.key)}" title="${esc(it.words)}" aria-label="${esc(it.words || it.text)}">${esc(it.text)}</button>`;
+
+/* letters drawn differently; only A-Z, a-z and 0-9 change */
+const restyle = (t, up, low, num) => Array.from(t).map(ch => {
+  const c = ch.codePointAt(0);
+  if (up && c >= 65 && c <= 90) return String.fromCodePoint(up + c - 65);
+  if (c >= 97 && c <= 122) return low ? String.fromCodePoint(low + c - 97) : up ? String.fromCodePoint(up + c - 97) : ch;
+  if (num && c >= 48 && c <= 57) return num(c - 48);
+  return ch;
+}).join('');
+const LETTER_STYLES = [
+  { name: 'ALL CAPITALS', make: t => t.toUpperCase() },
+  { name: 'Bold', make: t => restyle(t, 0x1D5D4, 0x1D5EE, n => String.fromCodePoint(0x1D7EC + n)) },
+  { name: 'Bold book', make: t => restyle(t, 0x1D400, 0x1D41A, n => String.fromCodePoint(0x1D7CE + n)) },
+  { name: 'Circled', make: t => restyle(t, 0x24B6, 0x24D0, n => n ? String.fromCodePoint(0x245F + n) : '⓪') },
+  { name: 'Boxed', make: t => restyle(t, 0x1F130, 0, null) },
+  { name: 'Black circle', make: t => restyle(t, 0x1F150, 0, null) }
+];
+
 /* ============================== editor ============================== */
 const PAL_TEXT = ['#C62828', '#E65100', '#B8860B', '#2E7D32', '#00838F', '#1565C0', '#6A1B9A', '#AD1457', '#455A64', '#000000', '#FFFFFF'];
 const PAL_HL = ['#FFF176', '#FFCC80', '#A5D6A7', '#81D4FA', '#CE93D8', '#F48FB1', '#FFAB91', 'none'];
@@ -1710,8 +1811,10 @@ function openEditor(nodeId, qa, kind) {
         <button type="button" class="btn primary" data-e="save">${qa ? 'Save changes' : 'Save'}</button>
       </div>
     </div>
+    <div class="ed-scroll">
     <div class="ed-q"><label>${isEntry ? 'Title' : 'Question'}</label><div id="edQ" class="rich qtext qedit" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${isEntry ? 'Title' : 'Question'}" data-ph="${isEntry ? 'Type a title' : 'Type the question'}"></div>
       <div class="ed-tags"><button type="button" class="btn small" data-e="tags">${ic('tag', 15)} Tags and exam year</button><span class="ptags" id="edPills"></span>${sysSel}${tplBtn}</div></div>
+    <div class="ed-bars">
     <div class="tb" role="toolbar" aria-label="Formatting">
       <select data-sel="font" aria-label="Font"><option value="" selected disabled>Font</option><option value="default">Default font</option>${FONTS.map(f => `<option value="${f.name}">${f.name}</option>`).join('')}</select>
       <select data-sel="size" aria-label="Font size"><option value="" selected disabled>Size</option><option value="default">Normal size</option>${SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
@@ -1726,19 +1829,27 @@ function openEditor(nodeId, qa, kind) {
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
       <button type="button" class="tbtn" data-fnew title="Insert figure" aria-label="Insert figure">${ic('image', 17)}</button><input type="file" accept="image/*" multiple hidden data-ffile>
+      <button type="button" class="tbtn sym-btn" data-sym title="Symbols and emoji" aria-label="Symbols and emoji">😊</button>
       <span class="sep"></span>
       ${tb('removeFormat', ic('eraser', 17), 'Clear formatting')}${tb('undo', ic('undo', 17), 'Undo')}${tb('redo', ic('redo', 17), 'Redo')}
       <div class="pal" hidden></div>
     </div>
     <div class="tblbar" role="toolbar" aria-label="Table" hidden>
       <span class="lbl">Table</span>
-      ${[['rowAbove', '+ Row above'], ['rowBelow', '+ Row below'], ['colLeft', '+ Column left'], ['colRight', '+ Column right'], ['delRow', '− Delete row'], ['delCol', '− Delete column'], ['select', 'Select table'], ['after', 'Write below'], ['delTable', 'Delete table']].map(([k, l]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}">${l}</button>`).join('')}
+      ${[['rowAbove', '+ Row above'], ['rowBelow', '+ Row below'], ['colLeft', '+ Column left'], ['colRight', '+ Column right'], ['delRow', '− Delete row'], ['delCol', '− Delete column'], ['wider', 'Column wider'], ['narrower', 'Column narrower'], ['taller', 'Row taller'], ['shorter', 'Row shorter'], ['autosize', 'Auto size'], ['select', 'Select table'], ['after', 'Write below'], ['delTable', 'Delete table']].map(([k, l]) => `<button type="button" class="tact${k.startsWith('del') ? ' del' : ''}" data-t="${k}">${l}</button>`).join('')}
     </div>
     <div class="tblbar figbar" role="toolbar" aria-label="Figure" hidden>
       <span class="lbl">Figure</span><button type="button" class="tact" data-f="-5" aria-label="Smaller">−</button><input type="range" min="8" max="100" step="1" data-frange aria-label="Figure size"><button type="button" class="tact" data-f="5" aria-label="Larger">+</button><b class="fval"></b>
       ${[['fig-l', 'Left side'], ['fig-c', 'Centre'], ['fig-r', 'Right side'], ['up', 'Move up'], ['down', 'Move down'], ['after', 'Write below'], ['del', 'Delete figure']].map(([k, l]) => `<button type="button" class="tact${k === 'del' ? ' del' : ''}" data-f="${k}">${l}</button>`).join('')}
     </div>
-    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div></div>`;
+    </div>
+    <div class="ed-a-wrap"><div id="edA" class="rich editable" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Answer" data-ph="${isEntry ? 'Write or paste the content here' : 'Write or paste the answer here'}"></div><div class="figbox" hidden><span class="fighandle"></span></div></div>
+    </div>
+    <div class="symbox" role="dialog" aria-label="Symbols" hidden>
+      <div class="sym-top"><input type="search" class="sym-q" placeholder="Search: heart, tick, drug, plus…" aria-label="Search symbols"><button type="button" class="btn small" data-symx>Close</button></div>
+      <div class="sym-cats">${SYM_CATS.map(c => `<button type="button" data-cat="${c.id}">${c.name}</button>`).join('')}</div>
+      <div class="sym-grid"></div>
+    </div>`;
   const figs = figLinks();
   document.body.appendChild(d);
   const ed = $('#edA', d), eq = $('#edQ', d), pal = $('.pal', d);
@@ -1766,7 +1877,7 @@ function openEditor(nodeId, qa, kind) {
   };
   const travel = step => {
     const el = cur, H = hists.get(el), to = H.i + step; if (to < 0 || to >= H.list.length) return;
-    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus(); caretSet(el, H.list[to].c); showFig();
+    H.i = to; H.at = 0; el.innerHTML = H.list[to].h; el.focus({ preventScroll: true }); caretSet(el, H.list[to].c); showFig();
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => { cur = el; });
@@ -1806,6 +1917,7 @@ function openEditor(nodeId, qa, kind) {
     withSel(() => {
       if (op === 'after') return cursorIn(lineAfter(t));
       if (op === 'delTable') { const p = lineAfter(t); t.remove(); return cursorIn(p); }
+      if (['wider', 'narrower', 'taller', 'shorter', 'autosize'].includes(op)) { sizeTable(cell, op); return; }
       const next = editTable(cell, op);
       if (next) cursorIn(next); else cursorIn(ed.querySelector('p') || ed);
     });
@@ -1833,6 +1945,118 @@ function openEditor(nodeId, qa, kind) {
     pal.style.left = Math.min(btn.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 260)) + 'px';
   };
   $('.tblbar', d).addEventListener('mousedown', e => e.preventDefault());
+
+  /* table lines: drag a line between two columns or rows */
+  const lineAt = e => {
+    const cell = e.target.closest && e.target.closest('td,th'); if (!cell || !ed.contains(cell)) return null;
+    const t = cell.closest('table'), g = tableGrid(t), r = cell.parentNode.rowIndex, c = g[r].indexOf(cell), nC = Math.max(...g.map(x => x.length));
+    const b = cell.getBoundingClientRect(), tol = e.pointerType === 'touch' ? 10 : 6;
+    const right = c + cell.colSpan - 1, under = r + cell.rowSpan - 1;
+    if (b.right - e.clientX <= tol && right < nC - 1) return { t, col: right };
+    if (e.clientX - b.left <= tol && c > 0) return { t, col: c - 1 };
+    if (b.bottom - e.clientY <= tol) return { t, row: under };
+    if (e.clientY - b.top <= tol && r > 0) return { t, row: r - 1 };
+    return null;
+  };
+  let dragging = false;
+  ed.addEventListener('pointermove', e => {
+    if (dragging) return;
+    const l = lineAt(e); ed.style.cursor = l ? (l.col != null ? 'col-resize' : 'row-resize') : '';
+  });
+  ed.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const l = lineAt(e); if (!l) return;
+    e.preventDefault(); cur = ed; record(false, ed); dragging = true;
+    const t = l.t, x0 = e.clientX, y0 = e.clientY, width = t.offsetWidth || 1;
+    let shares = null, tr = null, h0 = 0, moved = false;
+    if (l.col == null) { tr = t.rows[l.row]; h0 = tr.offsetHeight; }
+    try { ed.setPointerCapture(e.pointerId); } catch (err) {}
+    const move = m => {
+      if (!moved && Math.abs(m.clientX - x0) < 3 && Math.abs(m.clientY - y0) < 3) return;
+      moved = true;
+      if (tr) tr.style.height = Math.round(Math.min(600, Math.max(30, h0 + m.clientY - y0))) + 'px';
+      else { shares = shares || sharesNow(t); moveLine(t, shares, l.col, (m.clientX - x0) * 100 / width); }
+    };
+    const up = () => {
+      dragging = false; ed.style.cursor = '';
+      ed.removeEventListener('pointermove', move); ed.removeEventListener('pointerup', up); ed.removeEventListener('pointercancel', up);
+      record(false, ed);
+    };
+    ed.addEventListener('pointermove', move); ed.addEventListener('pointerup', up); ed.addEventListener('pointercancel', up);
+  });
+  /* on touch screens a finger on a line must move the line, not scroll the page */
+  ed.addEventListener('touchstart', e => {
+    const p = e.touches[0];
+    if (p && lineAt({ target: e.target, clientX: p.clientX, clientY: p.clientY, pointerType: 'touch' })) e.preventDefault();
+  }, { passive: false });
+
+  /* symbols, emoji and badges: go in at the cursor, in the question or the answer */
+  const symbox = $('.symbox', d), symq = $('.sym-q', d), symgrid = $('.sym-grid', d), symbtn = $('[data-sym]', d);
+  let symCat = (ST.recentSym || []).length ? 'recent' : SYM_CATS[1].id, word = 'FCPS';
+  const drawSyms = () => {
+    const find = symq.value.trim().toLowerCase();
+    $$('[data-cat]', symbox).forEach(b => b.classList.toggle('on', !find && b.dataset.cat === symCat));
+    if (!find && symCat === 'letters') {
+      symgrid.innerHTML = `<div class="sym-letters"><input type="text" class="sym-word" maxlength="40" aria-label="Word to style" placeholder="Type a word" value="${esc(word)}"><div class="sym-styles"></div></div>`;
+      return drawWord();
+    }
+    let list;
+    if (find) list = symFind(find);
+    else if (symCat === 'recent') list = (ST.recentSym || []).map(symByKey).filter(Boolean);
+    else list = SYM_CATS.find(c => c.id === symCat).items;
+    symgrid.innerHTML = list.map(symButton).join('') || `<p class="muted small">${find ? 'Nothing found. Try another word.' : 'What you use will appear here.'}</p>`;
+  };
+  const drawWord = () => {
+    $('.sym-styles', symgrid).innerHTML = LETTER_STYLES.map(s => { const v = s.make(word); return `<button type="button" class="sym-word-b" data-text="${esc(v)}"><span>${esc(v) || '…'}</span><small>${s.name}</small></button>`; }).join('');
+  };
+  const insertSym = item => {
+    withSel(() => {
+      const s = getSelection();
+      let r = s.rangeCount && cur.contains(s.anchorNode) ? s.getRangeAt(0) : null;
+      if (!r) { r = document.createRange(); r.selectNodeContents(cur); r.collapse(false); }
+      if (r.startContainer === cur) {   /* between two lines: go to the end of the line before */
+        let line = cur.childNodes[Math.max(0, r.startOffset - 1)];
+        if (!line || !/^(P|H3|H4)$/.test(line.nodeName)) { const p = document.createElement('p'); cur.insertBefore(p, line ? line.nextSibling : null); line = p; }
+        r.selectNodeContents(line); r.collapse(false);
+      }
+      r.deleteContents();
+      let node, after;
+      if (item.badge) {
+        node = document.createElement('b'); const sp = node.appendChild(document.createElement('span'));
+        sp.style.color = item.fg; sp.style.backgroundColor = item.bg; sp.textContent = `\u00a0${item.text}\u00a0`;
+        after = document.createTextNode('\u00a0');
+      } else node = after = document.createTextNode(item.text);
+      r.insertNode(node); if (after !== node) node.after(after);
+      const line = node.parentNode, br = line.lastChild;
+      if (br && br.nodeName === 'BR' && (br.previousSibling === after || br.previousSibling.nodeValue === '')) br.remove();
+      const c = document.createRange(); c.setStart(after, after.length); c.collapse(true); s.removeAllRanges(); s.addRange(c);
+      saved = c.cloneRange();
+    });
+    if (item.key) { ST.recentSym = [item.key].concat((ST.recentSym || []).filter(k => k !== item.key)).slice(0, 30); saveST(); }
+  };
+  const toggleSyms = open => {
+    symbox.hidden = !open; symbtn.classList.toggle('on', open);
+    if (open) { pal.hidden = true; symq.value = ''; drawSyms(); }
+  };
+  symbox.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+  symbox.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target.closest('[data-symx]')) return toggleSyms(false);
+    const cat = e.target.closest('[data-cat]');
+    if (cat) { symCat = cat.dataset.cat; symq.value = ''; return drawSyms(); }
+    const k = e.target.closest('[data-key]');
+    if (k) return insertSym(symByKey(k.dataset.key));
+    const w = e.target.closest('[data-text]');
+    if (w && w.dataset.text) insertSym({ text: w.dataset.text });
+  });
+  symq.addEventListener('input', drawSyms);
+  symbox.addEventListener('input', e => { if (e.target.matches('.sym-word')) { word = e.target.value; drawWord(); } });
+  symbox.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+
+  /* keep the cursor from hiding under the toolbar while typing */
+  const scroller = $('.ed-scroll', d), bars = $('.ed-bars', d);
+  const barsSize = window.ResizeObserver ? new ResizeObserver(() => { scroller.style.scrollPaddingTop = bars.offsetHeight + 12 + 'px'; }) : null;
+  if (barsSize) barsSize.observe(bars);
 
   /* figures: tap one to select it, then drag its corner or use the bar */
   let fig = null;
@@ -1931,7 +2155,7 @@ function openEditor(nodeId, qa, kind) {
   };
   document.addEventListener('selectionchange', onSel);
   const withSel = fn => {
-    cur.focus();
+    cur.focus({ preventScroll: true });
     if (saved && cur.contains(saved.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
     record(false); fn(); paint(cur === ed ? ed : eq.parentNode); record(false); onSel(); showFig();
@@ -1990,6 +2214,7 @@ function openEditor(nodeId, qa, kind) {
   pal.addEventListener('click', e => { if (e.target.closest('[data-tgo]')) insertTable(+$('[data-tr]', pal).value, +$('[data-tc]', pal).value, $('[data-th]', pal).checked); });
   d.addEventListener('click', e => {
     if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew]')) pal.hidden = true;
+    if (e.target.closest('[data-sym]')) return toggleSyms(symbox.hidden);
     const c = e.target.closest('[data-cmd]');
     if (c) {
       const cmd = c.dataset.cmd;
@@ -2006,9 +2231,9 @@ function openEditor(nodeId, qa, kind) {
     const ta = e.target.closest('[data-t]');
     if (ta) { tableAct(ta.dataset.t); return; }
     const tn = e.target.closest('[data-tnew]');
-    if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); return; }
+    if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); pal.scrollIntoView({ block: 'nearest' }); return; }
     const pb = e.target.closest('[data-pal]');
-    if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else showPal(pb, pb.dataset.pal); return; }
+    if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else { showPal(pb, pb.dataset.pal); pal.scrollIntoView({ block: 'nearest' }); } return; }
     const a = e.target.closest('[data-e]');
     if (a) {
       if (a.dataset.e === 'cancel') tryClose();
@@ -2032,12 +2257,12 @@ function openEditor(nodeId, qa, kind) {
     });
   });
 
-  const cleanup = () => { document.removeEventListener('selectionchange', onSel); window.removeEventListener('resize', onSize); figs.done(); d.close(); d.remove(); };
+  const cleanup = () => { if (barsSize) barsSize.disconnect(); document.removeEventListener('selectionchange', onSel); window.removeEventListener('resize', onSize); figs.done(); d.close(); d.remove(); };
   const tryClose = async () => {
     if (snap() !== base) { const ok = await confirmDlg('Discard changes?', 'You have unsaved changes.', 'Discard'); if (!ok) return; }
     cleanup();
   };
-  d.addEventListener('cancel', e => { e.preventDefault(); tryClose(); });
+  d.addEventListener('cancel', e => { e.preventDefault(); if (!symbox.hidden) return toggleSyms(false); tryClose(); });
   d.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(false); } });
 
   async function doSave(next) {
@@ -2072,7 +2297,7 @@ function openEditor(nodeId, qa, kind) {
     } catch (e) { return; }
     reindex(); flashId = rec.id;
     if (next) {
-      eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); render(true); toast('Saved. Ready for the next one.');
+      eq.innerHTML = ''; ed.innerHTML = ''; fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
     } else { base = snap(); cleanup(); render(true); toast('Saved'); }
   }
   d.showModal();
