@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.13';
+const APP_VERSION = 'Phase 5.14';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1351,9 +1351,17 @@ function viewSearch(query) {
 }
 
 /* ============================== sidebar tree ============================== */
-function navExtra(r) {
-  return `<a class="tree-home${r.v === 'cards' ? ' on' : ''}" href="#/cards/all">${ic('cards', 17)} Flashcards</a>` +
-    EXAMS.map(x => `<a class="tree-home${r.v === 'exam' && r.kind === x.id ? ' on' : ''}" style="--c:${x.color}" href="#/exam/${x.id}">${ic(x.icon, 17)} <span class="grow-t">${esc(x.plural)}</span><span class="tcount">${examsOf(x.id).length || ''}</span></a>`).join('') + '<div class="tree-sep"></div>';
+/* round coloured buttons at the top of the side column */
+const NAV_COL = { viva: '#C23A7A', ospe: '#1E8296', long: '#BE3B33', short: '#8C7212' };
+function navTop(r) {
+  const it = (on, href, icon, name, col, n) => `<a class="tree-home${on ? ' on' : ''}" href="${href}" style="--c:${col}"${on ? ' aria-current="page"' : ''}><span class="nb">${ic(icon, 19)}${n ? `<span class="nn">${n}</span>` : ''}</span><span class="nl">${esc(name)}</span></a>`;
+  return '<div class="navgrid">' + it(r.v === 'home', '#/', 'home', 'All systems', '#2563C9') +
+    it(r.v === 'study', '#/study/night', 'flag', 'Revision', '#D05A22') +
+    it(r.v === 'papers', '#/papers', 'file', 'Past papers', '#2C7D4A') +
+    (notesOn() ? it(r.v === 'notes', '#/notes', 'note', 'Quick Notes', '#7C4FD0', S.notes.length) : '') +
+    it(r.v === 'cards', '#/cards/all', 'cards', 'Flashcards', '#17786E') +
+    EXAMS.map(x => it(r.v === 'exam' && r.kind === x.id, `#/exam/${x.id}`, x.icon, x.plural, NAV_COL[x.id] || x.color, examsOf(x.id).length)).join('') +
+    '</div><div class="tree-sep"></div>';
 }
 function renderTree() {
   const sb = $('#sidebar'), r = parseRoute();
@@ -1367,10 +1375,7 @@ function renderTree() {
       <button class="caret ${hasKids ? (open(id) ? 'open' : '') : 'none'}" data-act="tog" data-id="${id}" aria-label="${open(id) ? 'Collapse' : 'Expand'}" ${hasKids ? '' : 'tabindex="-1"'}>${ic('right', 15)}</button>
       <a class="tname" href="${href}">${emoji ? `<span class="em">${esc(emoji)}</span>` : ''}<span class="t">${esc(name)}</span></a>
       <span class="tcount">${count || ''}</span></div>`;
-  $('#treeNav', sb).innerHTML = `<a class="tree-home${r.v === 'home' ? ' on' : ''}" href="#/">${ic('home', 17)} All systems</a>` +
-    `<a class="tree-home${r.v === 'study' ? ' on' : ''}" href="#/study/night">${ic('flag', 17)} Revision and tags</a>` +
-    `<a class="tree-home${r.v === 'papers' ? ' on' : ''}" href="#/papers">${ic('file', 17)} Past papers</a>` +
-    (notesOn() ? `<a class="tree-home${r.v === 'notes' ? ' on' : ''}" href="#/notes">${ic('note', 17)} <span class="grow-t">Quick Notes</span><span class="tcount">${S.notes.length || ''}</span></a>` : '') + navExtra(r);
+  $('#treeNav', sb).innerHTML = navTop(r);
   const sel = $('#sideSort', sb); if (sel) sel.value = ST.sysSort || 'custom';
   const list = sortedSystems().filter(x => !q || x.name.toLowerCase().includes(q));
   let h = '';
