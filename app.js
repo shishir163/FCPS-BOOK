@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.19';
+const APP_VERSION = 'Phase 5.20';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1511,6 +1511,53 @@ function selectNodes(a, b) {
   const r = document.createRange(); r.setStart(a, 0); r.setEnd(b, b.length);
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
+/* ---------- capital and small letters ---------- */
+/* short forms that stay as written when ALL CAPITAL writing is turned into a sentence */
+const CASE_KEEP = new Map(('ICU HDU OT ECG EEG EMG BP HR RR CVP MAP PAP PCWP SV SVR PVR ICP CPP IAP GCS ASA NPO GA LA RA CSE IV IM SC IO RSI PEEP PIP CPAP BiPAP NIV IPPV SIMV PSV LMA ETT DLT NMBA TOF TIVA TCI MAC PONV PDPH MH ' +
+  'CPR ACLS ALS BLS VF VT PEA AF SVT MI ACS CCF CKD AKI CRRT ARDS COPD OSA DKA HHS DVT PE TRALI TACO DIC ABG VBG CBC LFT RFT CSF CNS CVS GI GIT ENT CT MRI USG CXR TEE TTE POCUS FAST TURP CABG CPB LSCS ' +
+  'FCPS MCPS FRCA DA MD MCQ SAQ OSPE OSCE SBA NSAID NSAIDs ACE ARB LMWH INR APTT PT ATP ADP GABA NMDA HIV HBV HCV COVID ' +
+  'SpO2 SaO2 SvO2 ScvO2 PaO2 PaCO2 PvCO2 PAO2 EtCO2 FiO2 CaO2 DO2 VO2 O2 CO2 N2O HCO3 pH pKa mmHg cmH2O kPa mL dL Na Cl Ca Hb HbA1c').split(' ').map(w => [w.toUpperCase(), w]));
+const CASE_BLOCK = 'p,div,h1,h2,h3,h4,h5,h6,li,td,th,tr,ul,ol,table,blockquote,figure,pre';
+/* mode: 'upper', 'lower' or 'sentence'. picked: the text nodes to change. Lines before them are only read. */
+function changeCase(root, picked, mode) {
+  const set = new Set(picked);
+  if (mode !== 'sentence') { picked.forEach(t => { t.data = mode === 'upper' ? t.data.toUpperCase() : t.data.toLowerCase(); }); return; }
+  const letters = picked.map(t => t.data).join(''), up = (letters.match(/\p{Lu}/gu) || []).length, low = (letters.match(/\p{Ll}/gu) || []).length;
+  const shouting = up > low * 2;
+  let start = true, dot = false, box = null, w1 = '', w2 = '';   /* the last two words, for e.g. and i.e. */
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.nodeType === 1) { if (n.tagName === 'BR') { start = true; dot = false; } continue; }
+    const b = n.parentElement.closest(CASE_BLOCK);
+    if (b !== box) { box = b; start = true; dot = false; }
+    /* words and the gaps between them */
+    const out = n.data.split(/([\p{L}\p{M}\p{N}]+)/u).map((part, i) => {
+      if (i % 2 === 0) {   /* a gap: a full stop followed by a space starts a new sentence */
+        for (const ch of part) {
+          if (/[.!?।]/.test(ch)) dot = !(ch === '.' && /^(eg|ie|.?vs)$/.test(w2 + w1));
+          else if (dot && /\s/.test(ch)) { start = true; dot = false; }
+          else if (!/["'”’)\]]/.test(ch)) dot = false;
+        }
+        return part;
+      }
+      const first = start; start = false;
+      w2 = w1.length < 3 ? w1 : ''; w1 = part.toLowerCase();
+      if (dot) dot = false;
+      if (!set.has(n)) return part;
+      const known = CASE_KEEP.get(part.toUpperCase());
+      let word;
+      if (shouting) word = known || (part.length === 1 && !/[AI]/i.test(part) && !first ? part : part.toLowerCase());
+      /* mixed writing: ICU, mmHg, SpO2 and "vitamin K" are left as they are */
+      else if (/^.+\p{Lu}/u.test(part) || (part.length === 1 && /\p{Lu}/u.test(part) && part !== 'A')) word = part;
+      else word = known && known !== known.toUpperCase() ? known : part.toLowerCase();
+      if (first && word === word.toLowerCase()) word = word.charAt(0).toUpperCase() + word.slice(1);
+      return word;
+    }).join('');
+    if (set.has(n) && out !== n.data) n.data = out;
+  }
+}
+
 /* patch: { color | bg | font | size : value, or null to remove }, or 'clear' for all formatting */
 function formatSelection(root, patch) {
   const sel = getSelection();
@@ -2082,6 +2129,7 @@ function openEditor(nodeId, qa, kind, ctx) {
       <select data-sel="block" aria-label="Paragraph style"><option value="p">Normal</option><option value="h3">Heading</option><option value="h4">Subheading</option></select>
       <span class="sep"></span>
       ${tb('bold', '<b>B</b>', 'Bold (Ctrl/Cmd+B)')}${tb('italic', '<i>I</i>', 'Italic (Ctrl/Cmd+I)')}${tb('underline', '<u>U</u>', 'Underline (Ctrl/Cmd+U)')}${tb('strikeThrough', '<s>S</s>', 'Strikethrough')}
+      <button type="button" class="tbtn" data-caseb title="Capital or small letters (select the writing first)" aria-label="Capital or small letters">Aa</button>
       <span class="split"><button type="button" class="tbtn" data-apply="fore" title="Apply this text colour" aria-label="Apply this text colour"><span class="tcol"><b>A</b><span class="cbar" data-bar="fore" style="background:${esc(ST.lastFore || '#C62828')}"></span></span></button><button type="button" class="tbtn arrow" data-pal="fore" title="Choose text colour" aria-label="Choose text colour">${ic('down', 13)}</button></span>
       <span class="split"><button type="button" class="tbtn" data-apply="back" title="Apply this highlight" aria-label="Apply this highlight"><span class="tcol"><b>H</b><span class="cbar" data-bar="back" style="background:${esc(ST.lastBack || '#FFF176')}"></span></span></button><button type="button" class="tbtn arrow" data-pal="back" title="Choose highlight colour" aria-label="Choose highlight colour">${ic('down', 13)}</button></span>
       <span class="sep"></span>
@@ -3087,18 +3135,36 @@ function openEditor(nodeId, qa, kind, ctx) {
     withSel(() => (cells.length ? cells : cellsIn(cur, saved)).forEach(x => { x.style.backgroundColor = c === 'none' ? '' : c; if (!x.getAttribute('style')) x.removeAttribute('style'); }));
     pal.hidden = true;
   };
+  /* chosen cells, or the selected writing */
+  const applyCase = mode => {
+    pal.hidden = true;
+    const done = picked => { if (!picked.length) return toast('Select the writing first'); changeCase(cur, picked, mode); };
+    if (cells.length && cur === ed) {
+      const all = []; cells.forEach(c => { const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) all.push(n); });
+      record(false); done(all); record(false); return;
+    }
+    withSel(() => {
+      const sel = getSelection();
+      if (!sel.rangeCount || sel.isCollapsed || !cur.contains(sel.getRangeAt(0).commonAncestorContainer)) return done([]);
+      const picked = textsIn(cur, sel.getRangeAt(0));
+      done(picked);
+      if (picked.length) selectNodes(picked[0], picked[picked.length - 1]);
+    });
+  };
   pal.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
   pal.addEventListener('click', e => {
     e.stopPropagation();
     const b = e.target.closest('[data-c]'), x = e.target.closest('[data-box]');
     if (b) applyColor(pal.dataset.kind, b.dataset.c); else if (x) applyBox(x.dataset.box);
+    const cm = e.target.closest('[data-case]');
+    if (cm) applyCase(cm.dataset.case);
   });
   pal.addEventListener('change', e => { if (e.target.matches('[data-custom]')) applyColor(pal.dataset.kind, e.target.value); });
 
   $('.tb', d).addEventListener('mousedown', e => { if (!e.target.closest('select,input,label')) e.preventDefault(); });
   pal.addEventListener('click', e => { if (e.target.closest('[data-tgo]')) insertTable(+$('[data-tr]', pal).value, +$('[data-tc]', pal).value, $('[data-th]', pal).checked); });
   d.addEventListener('click', e => {
-    if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew]')) pal.hidden = true;
+    if (!e.target.closest('.pal') && !e.target.closest('[data-pal],[data-tnew],[data-caseb]')) pal.hidden = true;
     if (e.target.closest('[data-sym]')) return toggleSyms(symbox.hidden);
     if (e.target.closest('[data-bnew]')) return addBox();
     if (e.target.closest('[data-lnk]')) return linkWords(saved && lnkAt(saved.startContainer));
@@ -3127,6 +3193,14 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (ta) { tableAct(ta.dataset.t); return; }
     const tn = e.target.closest('[data-tnew]');
     if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); pal.scrollIntoView({ block: 'nearest' }); return; }
+    const cb = e.target.closest('[data-caseb]');
+    if (cb) {
+      if (!pal.hidden && pal.dataset.kind === 'case') { pal.hidden = true; return; }
+      pal.dataset.kind = 'case'; pal.hidden = false;
+      pal.innerHTML = `<div class="tnew">${[['upper', 'ALL CAPITAL'], ['lower', 'all small'], ['sentence', 'Sentence case']].map(([k, l]) => `<button type="button" class="btn small" data-case="${k}">${l}</button>`).join('')}</div>`;
+      pal.style.left = Math.min(cb.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 200)) + 'px';
+      pal.scrollIntoView({ block: 'nearest' }); return;
+    }
     const pb = e.target.closest('[data-pal]');
     if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else { showPal(pb, pb.dataset.pal); pal.scrollIntoView({ block: 'nearest' }); } return; }
     const a = e.target.closest('[data-e]');
