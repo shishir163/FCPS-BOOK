@@ -769,3 +769,135 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 .lnk-words input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .peek .dlg-foot { flex-wrap: wrap; }
 .qlink.auto.part::after { content: none; }
+
+/* ---------- glass and 3D look (5.9) ---------- */
+@media screen {
+:root {
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.30) 46%, rgba(255,255,255,0) 52%, rgba(255,255,255,.22) 100%);
+  --rim: rgba(255,255,255,.95);
+  --drop: rgba(22,36,68,.24);
+  --edge: color-mix(in srgb, var(--ink) 20%, var(--surface));
+}
+:root[data-theme="dark"], :root[data-theme="midnight"], :root[data-theme="black"], :root[data-theme="charcoal"], :root[data-theme="nightwarm"], :root[data-theme="dusk"] {
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.07) 46%, rgba(255,255,255,0) 52%, rgba(255,255,255,.05) 100%);
+  --rim: rgba(255,255,255,.22);
+  --drop: rgba(0,0,0,.6);
+  --edge: color-mix(in srgb, #000 70%, var(--surface));
+}
+.main {
+  background:
+    radial-gradient(720px 480px at 8% -4%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%),
+    radial-gradient(640px 520px at 104% 24%, color-mix(in srgb, #8B5CF6 20%, transparent), transparent 70%),
+    radial-gradient(700px 520px at 40% 112%, color-mix(in srgb, #EC4899 14%, transparent), transparent 70%),
+    var(--bg);
+}
+.topbar { background: var(--gloss), var(--bar); box-shadow: inset 0 1px 0 var(--rim), 0 5px 16px var(--drop); position: relative; }
+.brand-mark { background: var(--gloss), linear-gradient(135deg, #14A3A3, #3B6FE0); box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 3px 8px var(--drop); }
+.search { border-color: var(--line); box-shadow: inset 0 2px 5px rgba(10,20,45,.16), 0 1px 0 var(--rim); }
+
+/* raised glass: cards */
+.card, .study-card, .topic, .res, .ncard, .fc-card, .sys-hero, .banner, .qa {
+  --hue: var(--c, var(--accent));
+  border-color: color-mix(in srgb, var(--hue) 38%, var(--line));
+  background: var(--gloss), linear-gradient(145deg, color-mix(in srgb, var(--hue) 24%, var(--surface)), color-mix(in srgb, var(--hue) 8%, var(--surface)));
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 -2px 6px color-mix(in srgb, var(--hue) 22%, transparent),
+    0 4px 0 color-mix(in srgb, var(--hue) 38%, var(--edge)), 0 13px 24px -6px var(--drop);
+}
+.nhome { border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); background: var(--gloss), color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 1px 0 var(--rim), 0 4px 0 color-mix(in srgb, var(--accent) 38%, var(--edge)), 0 13px 24px -6px var(--drop); }
+.nhome-list button { background: var(--gloss), var(--surface); box-shadow: inset 0 1px 0 var(--rim), 0 2px 0 var(--edge); }
+.nhome-list button:active { transform: translateY(2px); box-shadow: inset 0 2px 5px rgba(0,0,0,.28); }
+.card, .study-card, .res { transition: transform .12s, box-shadow .12s, border-color .12s; }
+.card:hover, .study-card:hover, .res:hover {
+  transform: translateY(-3px);
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 -2px 8px color-mix(in srgb, var(--hue) 34%, transparent),
+    0 6px 0 color-mix(in srgb, var(--hue) 46%, var(--edge)), 0 20px 32px -8px var(--drop);
+}
+.card:active, .study-card:active, .res:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 3px 8px color-mix(in srgb, var(--hue) 40%, transparent),
+    0 1px 0 color-mix(in srgb, var(--hue) 40%, var(--edge)), 0 4px 10px -4px var(--drop);
+}
+/* answers stay on a plain page for easy reading; only the heading is glass */
+.qa { background: var(--surface); }
+.qa-head { background: var(--gloss), color-mix(in srgb, var(--hue) 15%, var(--surface)); box-shadow: inset 0 1px 0 var(--rim); }
+.fc-card { background: var(--gloss), var(--surface); }
+.card.add { --hue: var(--accent); border-style: dashed; background: var(--gloss), color-mix(in srgb, var(--surface) 55%, transparent); }
+.badge, .qa-n {
+  background-image: var(--gloss);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -3px 6px rgba(0,0,0,.2), 0 3px 8px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.qa-n { background-color: color-mix(in srgb, var(--c) 30%, var(--surface)); }
+
+/* glass buttons that go down when pressed */
+.btn, .icon-btn, .chip, .seg, .caret.open, .theme-btn {
+  box-shadow: inset 0 1px 0 var(--rim), 0 3px 0 var(--edge), 0 7px 13px -4px var(--drop);
+}
+.btn, .icon-btn, .chip, .theme-btn { transition: transform .1s, box-shadow .1s, filter .1s; }
+.btn { border-color: color-mix(in srgb, var(--ink) 16%, var(--line)); background: var(--gloss), var(--surface); }
+.btn:hover { background: var(--gloss), var(--surface2); transform: translateY(-1px); }
+.btn.primary, .btn.danger { --fill: var(--accent); --edge: color-mix(in srgb, var(--fill) 58%, #000); background: var(--gloss), var(--fill); border-color: color-mix(in srgb, var(--fill) 70%, #000); text-shadow: 0 1px 0 rgba(255,255,255,.18); }
+.btn.danger { --fill: var(--danger); }
+.btn.primary:hover, .btn.danger:hover { background: var(--gloss), var(--fill); filter: brightness(1.1); }
+.btn.ghost { background: var(--gloss), transparent; }
+.icon-btn { background: var(--gloss), color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 12%, var(--line)); }
+.icon-btn:hover { background: var(--gloss), var(--surface2); color: var(--ink); }
+.btn:active, .icon-btn:active, .chip:active, .theme-btn:active, .seg button:active {
+  transform: translateY(3px); box-shadow: inset 0 3px 7px rgba(0,0,0,.28), 0 0 0 var(--edge);
+}
+.qa-tools { gap: 5px; }
+.seg { overflow: visible; }
+.seg button { background: var(--gloss), var(--surface); }
+.seg button:first-child { border-radius: 9px 0 0 9px; }
+.seg button:last-child { border-radius: 0 9px 9px 0; }
+
+/* tags */
+.chip { --edge: color-mix(in srgb, var(--c, var(--ink)) 28%, var(--surface)); background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 12%, var(--surface)); border-color: color-mix(in srgb, var(--c, var(--accent)) 42%, var(--line)); }
+.chip.on { --edge: color-mix(in srgb, var(--c, var(--accent)) 58%, #000); background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 88%, #000); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); border-color: transparent; }
+.chip.add { background: var(--gloss), transparent; border-style: dashed; }
+.ptag {
+  background: var(--gloss), color-mix(in srgb, var(--t) 80%, #000); color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.55);
+  border: 1px solid color-mix(in srgb, var(--t) 60%, #000);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 0 color-mix(in srgb, var(--t) 45%, #000), 0 5px 9px -3px var(--drop);
+}
+.ptag svg, .ptag button { color: #fff; }
+
+/* the side column: deep glass panel */
+.sidebar {
+  --ink: #F2F6FF; --muted: #AEBBDA; --line: rgba(255,255,255,.16); --surface: #1B2445; --surface2: rgba(255,255,255,.12); --bg: rgba(0,0,0,.3);
+  --rim: rgba(255,255,255,.24); --edge: rgba(0,0,0,.45); --drop: rgba(0,0,0,.55);
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.08) 46%, rgba(255,255,255,0) 52%, rgba(255,255,255,.06) 100%);
+  color: var(--ink); color-scheme: dark; border-right: 1px solid rgba(255,255,255,.18);
+  background:
+    radial-gradient(360px 300px at 0% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 75%),
+    radial-gradient(320px 380px at 100% 100%, rgba(139,92,246,.45), transparent 75%),
+    linear-gradient(180deg, #17213F, #0A0F22);
+  box-shadow: inset -1px 0 0 rgba(0,0,0,.4), 6px 0 20px var(--drop);
+}
+.sidebar .tree-home, .sidebar .trow {
+  background: var(--gloss), rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.11); margin-bottom: 7px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 3px 0 var(--edge), 0 7px 11px -5px var(--drop);
+  transition: transform .1s, box-shadow .1s;
+}
+.sidebar .tree-home:hover, .sidebar .trow:hover { background: var(--gloss), rgba(255,255,255,.14); }
+.sidebar .tree-home:active, .sidebar .trow:active { transform: translateY(3px); box-shadow: inset 0 3px 7px rgba(0,0,0,.4); }
+.sidebar .tree-home.on, .sidebar .trow.on {
+  background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 62%, #101a36); border-color: color-mix(in srgb, var(--c, var(--accent)) 80%, #fff);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 0 var(--edge), 0 0 18px color-mix(in srgb, var(--c, var(--accent)) 55%, transparent);
+}
+.sidebar .tree-home.on .ic { color: #fff; }
+.sidebar .tname .em { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.sidebar .caret, .sidebar .icon-btn { box-shadow: none; background: transparent; border: 0; }
+.sidebar .tcount { color: var(--ink); }
+.sidebar .side-tools input, .sidebar .side-tools select { background: rgba(0,0,0,.32); color: var(--ink); border: 1px solid var(--line); box-shadow: inset 0 2px 5px rgba(0,0,0,.45); }
+.sidebar .side-tools input::placeholder { color: var(--muted); }
+.sidebar option { background: #17213F; color: #F2F6FF; }
+
+/* editor toolbar: lighter version so it stays calm while writing */
+.tblbar .tact, .tb .tbtn { background-image: var(--gloss); box-shadow: inset 0 1px 0 var(--rim), 0 2px 0 var(--edge); }
+.tb .tbtn { background-color: var(--surface); }
+.tb .tbtn:active, .tblbar .tact:active { transform: translateY(2px); box-shadow: inset 0 2px 5px rgba(0,0,0,.28); }
+.tb .tbtn.on { background-color: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+
+@media (prefers-reduced-motion: reduce) { .card, .study-card, .res, .btn, .icon-btn, .chip { transition: none; } }
+}
