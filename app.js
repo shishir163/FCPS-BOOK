@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.17';
+const APP_VERSION = 'Phase 5.18';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -3662,6 +3662,14 @@ function wire() {
     const card = e.target.closest('.card.sys');
     if (card) location.hash = '#/s/' + card.dataset.id;
   });
+  /* a ring of water where a glass button or card is pressed */
+  document.addEventListener('pointerdown', e => {
+    const t = e.button === 0 && e.target.closest && e.target.closest('.btn,.icon-btn,.chip,.study-card,.card,.tree-home,.topic,.res,.seg,.theme-btn,.dash-btn,.font-btn,.nhome-list button');
+    if (!t || t.closest('.ed-bars')) return;
+    const r = document.createElement('i'); r.className = 'drop'; r.setAttribute('aria-hidden', 'true');
+    r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px';
+    (t.closest('dialog[open]') || document.body).appendChild(r); setTimeout(() => r.remove(), 600);
+  }, { passive: true });
   document.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.sys')) { e.preventDefault(); location.hash = '#/s/' + e.target.dataset.id; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('dialog[open]:not(.side)')) { e.preventDefault(); $('#q').focus(); $('#q').select(); }
