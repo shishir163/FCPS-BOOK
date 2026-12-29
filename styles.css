@@ -800,23 +800,20 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
   --hue: var(--c, var(--accent));
   border-color: color-mix(in srgb, var(--hue) 38%, var(--line));
   background: var(--gloss), linear-gradient(145deg, color-mix(in srgb, var(--hue) 24%, var(--surface)), color-mix(in srgb, var(--hue) 8%, var(--surface)));
-  box-shadow: inset 0 1px 0 var(--rim), inset 0 -2px 6px color-mix(in srgb, var(--hue) 22%, transparent),
-    0 4px 0 color-mix(in srgb, var(--hue) 38%, var(--edge)), 0 13px 24px -6px var(--drop);
+  box-shadow: inset 0 1px 0 var(--rim), 0 8px 18px -8px var(--drop);
 }
 .nhome { border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); background: var(--gloss), color-mix(in srgb, var(--accent) 12%, var(--surface));
-  box-shadow: inset 0 1px 0 var(--rim), 0 4px 0 color-mix(in srgb, var(--accent) 38%, var(--edge)), 0 13px 24px -6px var(--drop); }
+  box-shadow: inset 0 1px 0 var(--rim), 0 8px 18px -8px var(--drop); }
 .nhome-list button { background: var(--gloss), var(--surface); box-shadow: inset 0 1px 0 var(--rim), 0 2px 0 var(--edge); }
 .nhome-list button:active { transform: translateY(2px); box-shadow: inset 0 2px 5px rgba(0,0,0,.28); }
 .card, .study-card, .res { transition: transform .12s, box-shadow .12s, border-color .12s; }
 .card:hover, .study-card:hover, .res:hover {
   transform: translateY(-3px);
-  box-shadow: inset 0 1px 0 var(--rim), inset 0 -2px 8px color-mix(in srgb, var(--hue) 34%, transparent),
-    0 6px 0 color-mix(in srgb, var(--hue) 46%, var(--edge)), 0 20px 32px -8px var(--drop);
+  box-shadow: inset 0 1px 0 var(--rim), 0 14px 26px -8px var(--drop);
 }
 .card:active, .study-card:active, .res:active {
-  transform: translateY(3px);
-  box-shadow: inset 0 3px 8px color-mix(in srgb, var(--hue) 40%, transparent),
-    0 1px 0 color-mix(in srgb, var(--hue) 40%, var(--edge)), 0 4px 10px -4px var(--drop);
+  transform: translateY(1px);
+  box-shadow: inset 0 3px 8px color-mix(in srgb, var(--hue) 40%, transparent), 0 3px 8px -5px var(--drop);
 }
 /* answers stay on a plain page for easy reading; only the heading is glass */
 .qa { background: var(--surface); }
@@ -862,36 +859,20 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 }
 .ptag svg, .ptag button { color: #fff; }
 
-/* the side column: deep glass panel */
+/* the side column: calm dark panel, plain list */
 .sidebar {
-  --ink: #F2F6FF; --muted: #AEBBDA; --line: rgba(255,255,255,.16); --surface: #1B2445; --surface2: rgba(255,255,255,.12); --bg: rgba(0,0,0,.3);
-  --rim: rgba(255,255,255,.24); --edge: rgba(0,0,0,.45); --drop: rgba(0,0,0,.55);
-  --gloss: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.08) 46%, rgba(255,255,255,0) 52%, rgba(255,255,255,.06) 100%);
-  color: var(--ink); color-scheme: dark; border-right: 1px solid rgba(255,255,255,.18);
-  background:
-    radial-gradient(360px 300px at 0% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 75%),
-    radial-gradient(320px 380px at 100% 100%, rgba(139,92,246,.45), transparent 75%),
-    linear-gradient(180deg, #17213F, #0A0F22);
-  box-shadow: inset -1px 0 0 rgba(0,0,0,.4), 6px 0 20px var(--drop);
+  --ink: #EEF2FC; --muted: #9DAACB; --line: rgba(255,255,255,.12); --surface: #1B2445; --surface2: rgba(255,255,255,.08); --bg: rgba(0,0,0,.3);
+  color: var(--ink); color-scheme: dark; border-right: 1px solid rgba(255,255,255,.12);
+  background: linear-gradient(180deg, #182240, #0E1428);
+  box-shadow: 4px 0 16px var(--drop);
 }
-.sidebar .tree-home, .sidebar .trow {
-  background: var(--gloss), rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.11); margin-bottom: 7px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 3px 0 var(--edge), 0 7px 11px -5px var(--drop);
-  transition: transform .1s, box-shadow .1s;
-}
-.sidebar .tree-home:hover, .sidebar .trow:hover { background: var(--gloss), rgba(255,255,255,.14); }
-.sidebar .tree-home:active, .sidebar .trow:active { transform: translateY(3px); box-shadow: inset 0 3px 7px rgba(0,0,0,.4); }
-.sidebar .tree-home.on, .sidebar .trow.on {
-  background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 62%, #101a36); border-color: color-mix(in srgb, var(--c, var(--accent)) 80%, #fff);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 0 var(--edge), 0 0 18px color-mix(in srgb, var(--c, var(--accent)) 55%, transparent);
-}
+.sidebar .tree-home:hover, .sidebar .trow:hover { background: var(--surface2); }
+.sidebar .tree-home.on, .sidebar .trow.on { background: rgba(255,255,255,.14); box-shadow: inset 3px 0 0 var(--c, var(--accent)); }
 .sidebar .tree-home.on .ic { color: #fff; }
-.sidebar .tname .em { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--gloss), color-mix(in srgb, var(--c, var(--accent)) 45%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
-.sidebar .caret, .sidebar .icon-btn { box-shadow: none; background: transparent; border: 0; }
-.sidebar .tcount { color: var(--ink); }
-.sidebar .side-tools input, .sidebar .side-tools select { background: rgba(0,0,0,.32); color: var(--ink); border: 1px solid var(--line); box-shadow: inset 0 2px 5px rgba(0,0,0,.45); }
+.sidebar .side-tools input, .sidebar .side-tools select { background: rgba(0,0,0,.25); color: var(--ink); border: 1px solid var(--line); }
 .sidebar .side-tools input::placeholder { color: var(--muted); }
-.sidebar option { background: #17213F; color: #F2F6FF; }
+.sidebar .caret, .sidebar .icon-btn { box-shadow: none; background: transparent; border: 0; }
+.sidebar option { background: #17213F; color: #EEF2FC; }
 
 /* editor toolbar: lighter version so it stays calm while writing */
 .tblbar .tact, .tb .tbtn { background-image: var(--gloss); box-shadow: inset 0 1px 0 var(--rim), 0 2px 0 var(--edge); }
