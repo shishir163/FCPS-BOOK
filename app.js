@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.15';
+const APP_VERSION = 'Phase 5.16';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -54,12 +54,10 @@ const P = {
   check: '<path d="m5 12 5 5 9-10"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-  cards: '<rect x="3" y="8" width="14" height="12" rx="2"/><path d="M7 8V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
   clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 12h7M8.5 16h7"/>',
   caseb: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',
   file: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
-  shuffle: '<path d="M4 7h4l8 10h4M4 17h4l3-4M13 11l3-4h4M18 5l2 2-2 2M18 15l2 2-2 2"/>'
 };
 const ic = (n, s = 18) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.dot}</svg>`;
 
@@ -91,7 +89,7 @@ const THEMES = [
 ];
 
 const SKEY = 'fcpsbook.settings.v1';
-const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false, dash: 'icons', btnStyle: 'tags' };
+const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, sysSort: 'custom', sysSeen: {}, sideOff: false, dash: 'icons' };
 let ST = { ...DEF };
 try { ST = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 const saveST = () => { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} };
@@ -108,7 +106,6 @@ function applyLook() {
   const r = document.documentElement;
   r.dataset.theme = ST.theme;
   r.dataset.dash = dashById(ST.dash).id;
-  r.dataset.btns = ST.btnStyle === 'round' ? 'round' : 'tags';
   r.style.setProperty('--font-ui', fontCss(fontById(ST.uiFont)));
   r.style.setProperty('--font-note', fontCss(fontById(ST.noteFont)));
   r.style.setProperty('--note-size', ST.noteSize + 'px');
@@ -924,7 +921,6 @@ function parseRoute() {
   if (p[0] === 'papers') return { v: 'papers', e: p[1], y: p[2], s: p[3], p: p[4] };
   if (p[0] === 'study') return { v: 'study', key: p[1] };
   if (p[0] === 'exam' && p[1]) return { v: 'exam', kind: p[1], id: p[2] };
-  if (p[0] === 'cards') return { v: 'cards', scope: p[1] || 'all', id: p[2] };
   return { v: 'home' };
 }
 function ensureExpanded(r) {
@@ -976,16 +972,15 @@ function viewHome() {
   const nT = S.nodes.filter(n => !n.parentId).length, nQ = S.qas.length;
   const last = ST.lastNode && IX.node.get(ST.lastNode);
   let banner = '';
-  if (nQ > 0 && Date.now() - ST.lastBackup > 7 * 864e5) {
+  if (nQ > 0 && Date.now() - ST.lastBackup > 7 * 864e5 && Date.now() - (ST.bkLater || 0) > 30 * 864e5) {
     const days = ST.lastBackup ? Math.floor((Date.now() - ST.lastBackup) / 864e5) : 0;
-    banner = `<div class="banner"><p><b>${ST.lastBackup ? `Last backup was ${plural(days, 'day')} ago.` : 'No backup yet.'}</b> Your book is stored only in this browser, so keep a backup file somewhere safe.</p><button class="btn small" data-act="backup-now">${ic('download', 16)} Back up now</button></div>`;
+    banner = `<div class="banner"><p><b>${ST.lastBackup ? `Last backup was ${plural(days, 'day')} ago.` : 'No backup yet.'}</b> Your book is stored only in this browser, so keep a backup file somewhere safe.</p><button class="btn small" data-act="backup-now">${ic('download', 16)} Back up now</button><button class="btn small ghost" data-act="backup-later">Later</button></div>`;
   }
   return `<section class="dash">
     <div class="home-head">
       <div><h1>FCPS ANAESTHESIA</h1><p class="tally">${plural(S.systems.length, 'system')}, ${plural(nT, 'topic')}, ${plural(nQ, 'question')}</p></div>
       <div class="head-actions">
         ${last ? `<a class="btn resume" href="#/n/${last.id}">${ic('book', 16)}<span class="t">Continue: ${esc(last.name)}</span></a>` : ''}
-        <a class="btn" href="#/cards/all">${ic('cards', 16)} Flashcards</a>
         <button class="btn" data-act="import-file">${ic('upload', 16)} Import</button>
         <span class="seg" role="group" aria-label="Dashboard text size"><button type="button" data-act="dash-down" aria-label="Smaller dashboard text" title="Smaller dashboard text">A−</button><button type="button" data-act="dash-up" aria-label="Larger dashboard text" title="Larger dashboard text">A+</button></span>
         <button class="btn primary" data-act="add-system">${ic('plus', 16)} Add system</button>
@@ -1010,7 +1005,6 @@ function viewSystem(s) {
       <div class="badge lg" aria-hidden="true">${esc(s.emoji)}</div>
       <div class="grow"><h1>${esc(s.name)}</h1>${counts([tops.length, 'topic'], [IX.sysQ.get(s.id) || 0, 'question'])}</div>
       <div class="actions">
-        ${(IX.sysQ.get(s.id) || 0) ? `<a class="btn" href="#/cards/sys/${s.id}">${ic('cards', 16)} Flashcards</a>` : ''}
         <button class="btn primary" data-act="add-topic" data-id="${s.id}">${ic('plus', 16)} Add topic</button>
         <button class="icon-btn" data-act="sys-menu" data-id="${s.id}" aria-label="System options">${ic('dots')}</button>
       </div>
@@ -1063,7 +1057,6 @@ function viewNode(n) {
       <div class="grow"><div class="bar-accent"></div><h1>${esc(n.name)}</h1>
         <p class="sub">${plural(qs.length, 'question')}${!parent && subs.length ? ` here, ${qCountNode(n.id)} including subtopics` : ''}</p></div>
       <div class="actions">
-        ${qCountNode(n.id) ? `<a class="btn" href="#/cards/node/${n.id}">${ic('cards', 16)} Flashcards</a>` : ''}
         <button class="btn primary" data-act="new-qa" data-id="${n.id}">${ic('plus', 16)} New question</button>
         <button class="icon-btn" data-act="node-menu" data-id="${n.id}" aria-label="Options">${ic('dots')}</button>
       </div>
@@ -1083,7 +1076,7 @@ function viewNode(n) {
 function studyRow() {
   const cnt = studyCounts();
   const card = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small data-n="${n}">${plural(n, 'question')}</small></span></a>`;
-  return `<div class="study-row" aria-label="Revision lists">${REVS.map(r => card('#/study/' + r.id, r.color, 'flag', r.short, cnt[r.id] || 0)).join('')}${card('#/study/hard', '#A24BD8', 'tag', 'Hard topics', cnt.hard || 0)}</div>`;
+  return `<div class="fld-label">Revision</div><div class="study-row" aria-label="Revision lists">${REVS.map(r => card('#/study/' + r.id, r.color, 'flag', r.short, cnt[r.id] || 0)).join('')}${card('#/study/hard', '#A24BD8', 'tag', 'Hard topics', cnt.hard || 0)}</div>`;
 }
 function studyCounts() {
   const c = {};
@@ -1092,7 +1085,7 @@ function studyCounts() {
   return c;
 }
 function examRow() {
-  return `<div class="study-row" aria-label="Exam sections">${EXAMS.map(x => `<a class="study-card" style="--c:${x.color}" href="#/exam/${x.id}">${ic(x.icon, 20)}<span><b>${esc(x.plural)}</b><small data-n="${examsOf(x.id).length}">${examCount(examsOf(x.id).length, x)}</small></span></a>`).join('')}</div>`;
+  return `<div class="fld-label">Viva, OSPE and cases</div><div class="study-row" aria-label="Exam sections">${EXAMS.map(x => `<a class="study-card" style="--c:${x.color}" href="#/exam/${x.id}">${ic(x.icon, 20)}<span><b>${esc(x.plural)}</b><small data-n="${examsOf(x.id).length}">${examCount(examsOf(x.id).length, x)}</small></span></a>`).join('')}</div>`;
 }
 function viewStudy(key) {
   const isRev = !!revById(key), meta = isRev ? revById(key) : tagById(key);
@@ -1118,7 +1111,7 @@ function viewStudy(key) {
     <nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All systems</a>${sep}<span>Revision and tags</span></nav>
     <div class="page-head"><div class="grow"><div class="bar-accent"></div><h1>${esc(m.name)}</h1>
       <p class="sub">${plural(items.length, 'question')}${ents.length ? ` and ${ents.length} exam ${ents.length === 1 ? 'entry' : 'entries'}` : ''}. ${rev ? 'Tap the tick when you have finished revising an item, and it leaves this list.' : 'Everything with this tag, grouped by system.'}</p></div>
-      <div class="actions">${items.length ? `<a class="btn" href="#/cards/${rev ? 'rev' : 'tag'}/${cur}">${ic('cards', 16)} Flashcards</a>` : ''}</div></div>
+      <div class="actions"></div></div>
     <div class="fld-label">Revision lists</div>
     <div class="chips">${REVS.map(r => chip(r.id, r.short, r.color, 'flag')).join('')}</div>
     <div class="fld-label">Tags</div>
@@ -1249,57 +1242,6 @@ function viewExam(kind) {
   </section>`;
 }
 
-/* ---------- flashcards ---------- */
-let FC = null;
-const shuffleArr = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function fcScope(scope, id) {
-  let qs = S.qas.slice(), title = 'All questions', back = '#/';
-  if (scope === 'node') { const n = IX.node.get(id); if (n) { const ids = new Set([n.id, ...subsOf(n.id).map(x => x.id)]); qs = S.qas.filter(q => ids.has(q.nodeId)); title = n.name; back = '#/n/' + n.id; } }
-  else if (scope === 'sys') { const s = IX.sys.get(id); if (s) { qs = S.qas.filter(q => q.systemId === id); title = s.name; back = '#/s/' + id; } }
-  else if (scope === 'rev') { const r = revById(id); if (r) { qs = S.qas.filter(q => (q.rev || []).includes(id)); title = r.name; back = '#/study/' + id; } }
-  else if (scope === 'tag') { const t = tagById(id); if (t) { qs = S.qas.filter(q => (q.tags || []).includes(id)); title = t.name; back = '#/study/' + id; } }
-  return { qs: qs.filter(q => IX.node.get(q.nodeId) && hasBody(q.a)), title, back };
-}
-function fcStart(key, ids, title, back) {
-  ids = ids.slice(); if (ST.fcShuffle !== false) shuffleArr(ids);
-  FC = { key, title, back, total: ids.length, queue: ids, known: [], missed: [], flip: false };
-}
-function fcRate(ok) {
-  if (!FC || !FC.flip || !FC.queue.length) return;
-  const id = FC.queue.shift(); (ok ? FC.known : FC.missed).push(id); FC.flip = false; render();
-}
-function viewCards(r) {
-  const key = r.scope + '/' + (r.id || '');
-  if (!FC || FC.key !== key) { const d = fcScope(r.scope, r.id); fcStart(key, d.qs.map(q => q.id), d.title, d.back); }
-  const have = new Set(S.qas.map(q => q.id));
-  FC.queue = FC.queue.filter(id => have.has(id));
-  const done = FC.known.length + FC.missed.length, on = ST.fcShuffle !== false;
-  const head = `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All systems</a>${sep}<span>Flashcards</span></nav>
-    <div class="page-head"><div class="grow"><div class="bar-accent"></div><h1>${esc(FC.title)}</h1>
-      <p class="sub">${FC.total ? `${done} of ${FC.total} done. ${FC.known.length} got it, ${FC.missed.length} to review.` : 'No cards here yet.'}</p></div>
-      <div class="actions"><button class="btn small" data-act="fc-shuffle" aria-pressed="${on}">${ic('shuffle', 15)} Shuffle: ${on ? 'on' : 'off'}</button>
-        <button class="btn small" data-act="fc-restart">Restart</button><a class="btn small" href="${FC.back}">Close</a></div></div>`;
-  if (!FC.total) return `<section class="fc">${head}<div class="empty"><p>Only questions that have an answer become flashcards. Add answers, or pick another topic.</p></div></section>`;
-  const bar = `<div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${FC.total}" aria-valuenow="${done}"><i style="width:${Math.round(done / FC.total * 100)}%"></i></div>`;
-  if (!FC.queue.length) {
-    const miss = FC.missed.map(id => S.qas.find(q => q.id === id)).filter(Boolean);
-    return `<section class="fc">${head}${bar}<div class="fc-done"><h2>Round complete</h2>
-      <p>${FC.known.length} got it${miss.length ? `, ${miss.length} to review.` : '. Nothing left to review.'}</p>
-      <div class="btn-row">${miss.length ? `<button class="btn primary" data-act="fc-missed">Practise the ${miss.length} missed</button><button class="btn" data-act="fc-mark">${ic('flag', 15)} Add missed to a revision list</button>` : ''}<button class="btn" data-act="fc-restart">Start again</button></div>
-      ${miss.length ? `<div class="fc-miss">${miss.map(q => `<a href="#/n/${q.nodeId}/${q.id}">${esc(q.q)}</a>`).join('')}</div>` : ''}</div></section>`;
-  }
-  const q = S.qas.find(x => x.id === FC.queue[0]), n = IX.node.get(q.nodeId), sys = IX.sys.get(q.systemId), pills = qaPills(q);
-  return `<section class="fc">${head}${bar}
-    <div class="fc-card" style="--c:${sys.color}">
-      <div class="fc-path">${esc(pathOf(n))}</div>${pills ? `<div class="ptags" style="margin:0 0 6px">${pills}</div>` : ''}
-      ${titleBlock(q, 'h2', 'fc-q')}
-      ${FC.flip ? `<div class="fc-a rich" data-id="${q.id}">${q.a}</div>` : `<button class="btn primary big" data-act="fc-flip">Show answer</button>`}
-    </div>
-    ${FC.flip ? `<div class="fc-rate"><button class="btn danger big" data-act="fc-again">Again</button><button class="btn primary big" data-act="fc-know">Got it</button></div>` : ''}
-    <p class="hint">Press Space to show the answer. Then 1 for Again and 2 for Got it, or use the left and right arrow keys.</p>
-  </section>`;
-}
-
 function hl(text, terms) {
   const e = esc(text); if (!terms.length) return e;
   return e.replace(new RegExp('(' + terms.map(t => reEsc(esc(t))).join('|') + ')', 'gi'), '<mark>$1</mark>');
@@ -1360,7 +1302,6 @@ function navTop(r) {
     it(r.v === 'study', '#/study/night', 'flag', 'Revision', '#D05A22') +
     it(r.v === 'papers', '#/papers', 'file', 'Past papers', '#2C7D4A') +
     (notesOn() ? it(r.v === 'notes', '#/notes', 'note', 'Quick Notes', '#7C4FD0', S.notes.length) : '') +
-    it(r.v === 'cards', '#/cards/all', 'cards', 'Flashcards', '#17786E') +
     EXAMS.map(x => it(r.v === 'exam' && r.kind === x.id, `#/exam/${x.id}`, x.icon, x.plural, NAV_COL[x.id] || x.color, examsOf(x.id).length)).join('') +
     '</div><div class="tree-sep"></div>';
 }
@@ -1425,8 +1366,6 @@ function render(keepScroll) {
   } else if (r.v === 'exam') {
     const ek = examById(r.kind); if (!ek) { location.hash = '#/'; return; }
     html = viewExam(r.kind); title = ek.plural;
-  } else if (r.v === 'cards') {
-    html = viewCards(r); title = 'Flashcards';
   } else html = viewHome();
   if (r.v !== 'search') { const qi = $('#q'); if (qi && document.activeElement !== qi) qi.value = ''; }
   main.innerHTML = html;
@@ -1440,7 +1379,6 @@ function render(keepScroll) {
   renderTree();
 }
 function onRoute() {
-  if (parseRoute().v !== 'cards') FC = null;
   ensureExpanded(parseRoute()); markSeen(parseRoute());
   document.body.classList.remove('drawer');
   closeMenu(); foldPaper(parseRoute()); render(); linkRoute();
@@ -3387,7 +3325,6 @@ async function openSettings() {
     html: `<div class="set-sec"><h3>Light themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => !t.night))}</div>
         <h3 style="margin-top:8px">Night themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => t.night))}</div></div>
       <div class="set-sec"><h3>Dashboard design</h3><div class="theme-grid dash-pick">${DASHES.map(x => `<button type="button" class="dash-btn${dashById(ST.dash).id === x.id ? ' on' : ''}" data-dash-id="${x.id}" aria-pressed="${dashById(ST.dash).id === x.id}"><svg viewBox="0 0 108 40" aria-hidden="true">${x.svg}</svg><span class="n">${x.name}</span></button>`).join('')}</div></div>
-      <div class="set-sec"><h3>Button style</h3><div class="theme-grid btns-pick">${[['tags', 'Colour tags'], ['round', 'Round icons']].map(([id, name]) => `<button type="button" class="dash-btn bs-btn${(ST.btnStyle === 'round') === (id === 'round') ? ' on' : ''}" data-bs="${id}" aria-pressed="${(ST.btnStyle === 'round') === (id === 'round')}"><span class="bs-demo ${id}" aria-hidden="true"><i></i><i></i><i></i></span><span class="n">${name}</span></button>`).join('')}</div></div>
       <div class="set-sec"><h3>Dashboard text size</h3><div class="range-row"><span class="small">Small</span><input type="range" id="dsRange" min="11" max="22" step="1" value="${ST.dashSize || 17}" aria-label="Dashboard text size"><span class="small">Large</span></div>
         <p class="muted small">Smaller text fits more systems on screen. You can also use the A− and A+ buttons on the dashboard.</p></div>
       <details class="set-sec set-drawer"><summary><h3>App font</h3><span class="cur" data-cur="uiFont">${esc(fontName(ST.uiFont))}</span></summary><div class="font-grid" id="fgUi">${fontGrid('uiFont')}</div></details>
@@ -3399,8 +3336,6 @@ async function openSettings() {
       <p class="muted small">FCPS ANAESTHESIA, ${APP_VERSION}</p>`,
     onOpen: d => {
       d.addEventListener('click', e => {
-        const bs = e.target.closest('.bs-btn');
-        if (bs) { ST.btnStyle = bs.dataset.bs; saveST(); applyLook(); $$('.bs-btn', d).forEach(b => { b.classList.toggle('on', b === bs); b.setAttribute('aria-pressed', b === bs); }); return; }
         const h = e.target.closest('.dash-btn');
         if (h) { ST.dash = h.dataset.dashId; saveST(); applyLook(); $$('.dash-btn', d).forEach(b => { b.classList.toggle('on', b === h); b.setAttribute('aria-pressed', b === h); }); return; }
         const t = e.target.closest('.theme-btn');
@@ -3458,7 +3393,7 @@ function autoLink(root, selfKey) {
   if (!map.size) return;
   const terms = Array.from(map.keys()).sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
   const re = new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])(${terms.join('|')})(?![\\p{L}\\p{M}\\p{N}])`, 'giu');
-  $$('.qa-body, .fc-a, .nbody, .peek .rich', root).forEach(body => {
+  $$('.qa-body, .nbody, .peek .rich', root).forEach(body => {
     const own = body.closest('[data-id]'), self = selfKey || (own ? own.dataset.id : '');
     /* read line by line, so a phrase that is partly bold or coloured is still found */
     const lines = new Map(), w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -3577,11 +3512,11 @@ function peekLinks(value, from, word) {   /* word: the id of the "everywhere" re
 
 /* where the reader was, so that "Back" returns to the very same line */
 let trail = [], goingBack = null;
-/* boxes between the link and the page that scroll on their own (flashcard answer, wide table, note card) */
+/* boxes between the link and the page that scroll on their own (wide table, note card) */
 function parentsOf(link) { const out = []; for (let x = link.parentElement; x && x.id !== 'main'; x = x.parentElement) out.push(x); return out; }
 function placeNow(link) {
   const main = $('#main'), links = $$('.qlink', main), at = link ? links.indexOf(link) : -1;
-  return { hash: location.hash || '#/', top: main.scrollTop, winTop: window.scrollY, at, y: at > -1 ? link.getBoundingClientRect().top : 0, closed: [...collapsed], cards: FC ? Object.assign({}, FC, { queue: FC.queue.slice() }) : null, inner: at > -1 ? parentsOf(link).map(x => [x.scrollTop, x.scrollLeft]) : [] };
+  return { hash: location.hash || '#/', top: main.scrollTop, winTop: window.scrollY, at, y: at > -1 ? link.getBoundingClientRect().top : 0, closed: [...collapsed], inner: at > -1 ? parentsOf(link).map(x => [x.scrollTop, x.scrollLeft]) : [] };
 }
 function openLinked(t, place) {
   trail.push(place || placeNow(null));
@@ -3591,7 +3526,6 @@ function openLinked(t, place) {
 }
 function restorePlace(p) {
   collapsed.clear(); p.closed.forEach(x => collapsed.add(x));
-  if (p.cards) FC = p.cards;
   render(true);
   const main = $('#main'), put = () => {
     main.scrollTop = p.top; window.scrollTo(0, p.winTop);
@@ -3648,6 +3582,7 @@ const ACT = {
   'collapse-all': () => { $$('.qa').forEach(a => { collapsed.add(a.dataset.id); a.classList.add('closed'); }); },
   'expand-all': () => { collapsed.clear(); $$('.qa').forEach(a => a.classList.remove('closed')); },
   'backup-now': () => exportBackup(),
+  'backup-later': () => { ST.bkLater = Date.now(); saveST(); render(true); },
   'import-file': () => pickBackup(),
   'dash-down': () => { ST.dashSize = Math.max(11, (ST.dashSize || 17) - 1); saveST(); applyLook(); },
   'dash-up': () => { ST.dashSize = Math.min(22, (ST.dashSize || 17) + 1); saveST(); applyLook(); },
@@ -3677,20 +3612,6 @@ const ACT = {
       '-', ...(parseRoute().v === 'exam' ? [...orderItems('exams', examsOf(e.kind), e.id, false), '-'] : []),
       { label: 'Delete', icon: 'trash', danger: true, run: () => deleteEntry(e.id) }
     ]);
-  },
-  'fc-flip': () => { if (FC && FC.queue.length) { FC.flip = true; render(true); } },
-  'fc-know': () => fcRate(true),
-  'fc-again': () => fcRate(false),
-  'fc-restart': () => { FC = null; render(); },
-  'fc-shuffle': () => { ST.fcShuffle = !(ST.fcShuffle !== false); saveST(); FC = null; render(); },
-  'fc-missed': () => { if (FC && FC.missed.length) { fcStart(FC.key, FC.missed, FC.title, FC.back); render(); } },
-  'fc-mark': el => {
-    if (!FC) return;
-    openMenu(el, REVS.map(r => ({ label: 'Add to ' + r.name, icon: 'flag', run: async () => {
-      const qs = FC.missed.map(id => S.qas.find(q => q.id === id)).filter(Boolean);
-      qs.forEach(q => { if (!(q.rev || []).includes(r.id)) q.rev = (q.rev || []).concat(r.id); q.updatedAt = Date.now(); });
-      await save({ qas: qs }); reindex(); toast(`${plural(qs.length, 'question')} added to ${r.name}`);
-    } })));
   },
   'tog': el => {
     const id = el.dataset.id, i = ST.expanded.indexOf(id);
@@ -3743,13 +3664,6 @@ function wire() {
   document.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.sys')) { e.preventDefault(); location.hash = '#/s/' + e.target.dataset.id; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('dialog[open]:not(.side)')) { e.preventDefault(); $('#q').focus(); $('#q').select(); }
-  });
-  document.addEventListener('keydown', e => {
-    if (parseRoute().v !== 'cards' || !FC || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.target.matches && e.target.matches('input,textarea,select,[contenteditable]')) return;
-    if ((e.key === ' ' || e.key === 'Enter') && !FC.flip && FC.queue.length) { e.preventDefault(); ACT['fc-flip'](); }
-    else if (FC.flip && (e.key === '1' || e.key === 'ArrowLeft')) { e.preventDefault(); fcRate(false); }
-    else if (FC.flip && (e.key === '2' || e.key === 'ArrowRight')) { e.preventDefault(); fcRate(true); }
   });
   $('#main').addEventListener('change', e => { if (e.target.id === 'noteSysSel') { noteSys = e.target.value; render(true); return; } if (e.target.id === 'noteTagSel') { noteTag = e.target.value; render(true); return; } if (e.target.id === 'examSys') { examSys = e.target.value; render(true); } else if (e.target.id === 'sysSort') setSort(e.target.value); });
   $('#sidebar').addEventListener('change', e => { if (e.target.id === 'sideSort') setSort(e.target.value); });
