@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.14';
+const APP_VERSION = 'Phase 5.15';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -91,7 +91,7 @@ const THEMES = [
 ];
 
 const SKEY = 'fcpsbook.settings.v1';
-const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false, dash: 'icons' };
+const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false, dash: 'icons', btnStyle: 'tags' };
 let ST = { ...DEF };
 try { ST = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 const saveST = () => { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} };
@@ -108,6 +108,7 @@ function applyLook() {
   const r = document.documentElement;
   r.dataset.theme = ST.theme;
   r.dataset.dash = dashById(ST.dash).id;
+  r.dataset.btns = ST.btnStyle === 'round' ? 'round' : 'tags';
   r.style.setProperty('--font-ui', fontCss(fontById(ST.uiFont)));
   r.style.setProperty('--font-note', fontCss(fontById(ST.noteFont)));
   r.style.setProperty('--note-size', ST.noteSize + 'px');
@@ -3375,6 +3376,7 @@ async function importBackup(data) {
 
 async function openSettings() {
   const fontGrid = key => FONTS.map(f => `<button type="button" class="font-btn${ST[key] === f.id ? ' on' : ''}" data-font="${key}" data-id="${f.id}" style="font-family:${esc(fontCss(f))}"><b>${esc(f.name)}</b><small>Aa Bb কখগ 123</small></button>`).join('');
+  const fontName = id => (FONTS.find(f => f.id === id) || FONTS[0]).name;
   let est = '';
   try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); est = `${(e.usage / 1048576).toFixed(1)} MB used`; } } catch (e) {}
   let persisted = null; try { if (navigator.storage && navigator.storage.persisted) persisted = await navigator.storage.persisted(); } catch (e) {}
@@ -3385,23 +3387,26 @@ async function openSettings() {
     html: `<div class="set-sec"><h3>Light themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => !t.night))}</div>
         <h3 style="margin-top:8px">Night themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => t.night))}</div></div>
       <div class="set-sec"><h3>Dashboard design</h3><div class="theme-grid dash-pick">${DASHES.map(x => `<button type="button" class="dash-btn${dashById(ST.dash).id === x.id ? ' on' : ''}" data-dash-id="${x.id}" aria-pressed="${dashById(ST.dash).id === x.id}"><svg viewBox="0 0 108 40" aria-hidden="true">${x.svg}</svg><span class="n">${x.name}</span></button>`).join('')}</div></div>
+      <div class="set-sec"><h3>Button style</h3><div class="theme-grid btns-pick">${[['tags', 'Colour tags'], ['round', 'Round icons']].map(([id, name]) => `<button type="button" class="dash-btn bs-btn${(ST.btnStyle === 'round') === (id === 'round') ? ' on' : ''}" data-bs="${id}" aria-pressed="${(ST.btnStyle === 'round') === (id === 'round')}"><span class="bs-demo ${id}" aria-hidden="true"><i></i><i></i><i></i></span><span class="n">${name}</span></button>`).join('')}</div></div>
       <div class="set-sec"><h3>Dashboard text size</h3><div class="range-row"><span class="small">Small</span><input type="range" id="dsRange" min="11" max="22" step="1" value="${ST.dashSize || 17}" aria-label="Dashboard text size"><span class="small">Large</span></div>
         <p class="muted small">Smaller text fits more systems on screen. You can also use the A− and A+ buttons on the dashboard.</p></div>
-      <div class="set-sec"><h3>App font</h3><div class="font-grid" id="fgUi">${fontGrid('uiFont')}</div></div>
-      <div class="set-sec"><h3>Answer font</h3><div class="font-grid" id="fgNote">${fontGrid('noteFont')}</div>
-        <div class="range-row"><span class="small">Size</span><input type="range" id="szRange" min="14" max="26" step="1" value="${ST.noteSize}" aria-label="Answer text size"><b id="szVal">${ST.noteSize}px</b></div></div>
+      <details class="set-sec set-drawer"><summary><h3>App font</h3><span class="cur" data-cur="uiFont">${esc(fontName(ST.uiFont))}</span></summary><div class="font-grid" id="fgUi">${fontGrid('uiFont')}</div></details>
+      <details class="set-sec set-drawer"><summary><h3>Answer font and size</h3><span class="cur" data-cur="noteFont">${esc(fontName(ST.noteFont))}</span></summary><div class="font-grid" id="fgNote">${fontGrid('noteFont')}</div>
+        <div class="range-row"><span class="small">Size</span><input type="range" id="szRange" min="14" max="26" step="1" value="${ST.noteSize}" aria-label="Answer text size"><b id="szVal">${ST.noteSize}px</b></div></details>
       <div class="set-sec"><h3>Backup and import</h3><p class="muted small">Last backup: ${last}. Use a backup file to move your book between your MacBook and iPhone, and to keep it safe.</p>
         <div class="btn-row"><button type="button" class="btn" id="bkExport">${ic('download', 16)} Export backup</button><button type="button" class="btn" id="bkImport">${ic('upload', 16)} Restore from backup</button><button type="button" class="btn" id="docImport">${ic('upload', 16)} Import questions from a file</button></div></div>
       <div class="set-sec"><h3>Storage</h3><p class="muted small">${est ? est + '. ' : ''}${persisted === true ? 'This browser has marked your data as persistent.' : 'For the safest storage, install the app: on Mac use Safari > File > Add to Dock; on iPhone use Share > Add to Home Screen.'}</p></div>
       <p class="muted small">FCPS ANAESTHESIA, ${APP_VERSION}</p>`,
     onOpen: d => {
       d.addEventListener('click', e => {
+        const bs = e.target.closest('.bs-btn');
+        if (bs) { ST.btnStyle = bs.dataset.bs; saveST(); applyLook(); $$('.bs-btn', d).forEach(b => { b.classList.toggle('on', b === bs); b.setAttribute('aria-pressed', b === bs); }); return; }
         const h = e.target.closest('.dash-btn');
         if (h) { ST.dash = h.dataset.dashId; saveST(); applyLook(); $$('.dash-btn', d).forEach(b => { b.classList.toggle('on', b === h); b.setAttribute('aria-pressed', b === h); }); return; }
         const t = e.target.closest('.theme-btn');
         if (t) { ST.theme = t.dataset.tid; saveST(); applyLook(); paint($('#main')); $$('.theme-btn', d).forEach(b => b.classList.toggle('on', b === t)); return; }
         const f = e.target.closest('.font-btn');
-        if (f) { ST[f.dataset.font] = f.dataset.id; saveST(); applyLook(); $$(`[data-font="${f.dataset.font}"]`, d).forEach(b => b.classList.toggle('on', b === f)); return; }
+        if (f) { ST[f.dataset.font] = f.dataset.id; saveST(); applyLook(); $$(`[data-font="${f.dataset.font}"]`, d).forEach(b => b.classList.toggle('on', b === f)); const cur = $(`[data-cur="${f.dataset.font}"]`, d); if (cur) cur.textContent = fontName(f.dataset.id); return; }
         if (e.target.closest('#bkExport')) exportBackup();
         if (e.target.closest('#bkImport') || e.target.closest('#docImport')) { d.close(); pickBackup(); }
       });
