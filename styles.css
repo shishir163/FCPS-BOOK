@@ -882,3 +882,61 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 
 @media (prefers-reduced-motion: reduce) { .card, .study-card, .res, .btn, .icon-btn, .chip { transition: none; } }
 }
+
+/* ---------- dashboard designs, chosen in Settings (5.12) ---------- */
+.qn, .qbar { display: none; }
+.dash-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dash-btn { padding: 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); text-align: left; }
+.dash-btn.on { border-color: var(--accent); }
+.dash-btn svg { display: block; width: 100%; height: 54px; background: var(--surface2); border-radius: 8px; margin-bottom: 6px; }
+.dash-btn .n { font-size: 13.5px; font-weight: 700; }
+
+/* shared: short rows on top, a quiet menu button */
+.dash .study-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.dash .study-card { padding: 7px 13px; gap: 8px; border-radius: 999px; font-size: 14px; }
+.dash .study-card span { display: flex; align-items: center; gap: 8px; }
+.dash .study-card svg { width: 16px; height: 16px; }
+.dash .study-card small { font-size: 0; }
+.dash .study-card small::after { content: attr(data-n); font-size: 13px; }
+.dash .sort-row { margin-top: 20px; }
+.dash .card .more { background: transparent; border: 0; box-shadow: none; width: 30px; height: 30px; opacity: .6; }
+@media (hover: hover) {
+  .dash .card .more { opacity: 0; }
+  .dash .card:hover .more, .dash .card:focus-within .more, .dash .card .more:focus-visible { opacity: 1; }
+}
+
+/* app icons */
+[data-dash="icons"] .dash .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dash-size) * 7.6), 1fr)); gap: calc(var(--dash-size) * .7) 6px; }
+[data-dash="icons"] .dash .card { flex-direction: column; justify-content: flex-start; gap: calc(var(--dash-size) * .55); padding: calc(var(--dash-size) * .75) 6px; min-height: 0; background: transparent; border-color: transparent; box-shadow: none; text-align: center; }
+[data-dash="icons"] .dash .card:hover { background: color-mix(in srgb, var(--c, var(--accent)) 12%, transparent); }
+[data-dash="icons"] .dash .card .badge { width: calc(var(--dash-size) * 4.1); height: calc(var(--dash-size) * 4.1); font-size: calc(var(--dash-size) * 2.1); border-radius: calc(var(--dash-size) * 1.1); background-color: color-mix(in srgb, var(--c) 72%, var(--surface)); }
+[data-dash="icons"] .dash .card h3 { font-size: calc(var(--dash-size) * .84); overflow-wrap: anywhere; }
+[data-dash="icons"] .dash .card .counts { display: none; }
+[data-dash="icons"] .dash .qn { display: block; position: absolute; top: calc(var(--dash-size) * .35); left: calc(50% + var(--dash-size) * 1.1); padding: 0 7px; border-radius: 99px; background: var(--ink); color: var(--surface); font-size: calc(var(--dash-size) * .7); font-weight: 700; line-height: 1.65; }
+[data-dash="icons"] .dash .qn.zero { display: none; }
+[data-dash="icons"] .dash .card .more { top: 4px; right: auto; left: 2px; }
+[data-dash="icons"] .dash .card.add { justify-content: center; font-size: calc(var(--dash-size) * .84); border: 1px dashed var(--line); }
+
+/* list with bars */
+[data-dash="bars"] .dash .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--dash-size) * 20)), 1fr)); gap: 0 34px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: inset 0 1px 0 var(--rim), 0 8px 18px -8px var(--drop); }
+[data-dash="bars"] .dash .card { display: grid; grid-template-columns: calc(var(--dash-size) * 1.9) minmax(0, 1fr) auto 30px; align-items: center; gap: 4px 10px; padding: calc(var(--dash-size) * .5) 4px; min-height: 0; background: transparent; border: 0; border-radius: 10px; box-shadow: none; }
+[data-dash="bars"] .dash .card:hover { background: color-mix(in srgb, var(--c, var(--accent)) 10%, transparent); transform: none; }
+[data-dash="bars"] .dash .card .badge { grid-row: 1 / 3; width: auto; height: auto; background: none; box-shadow: none; font-size: calc(var(--dash-size) * 1.4); }
+[data-dash="bars"] .dash .card .counts { display: none; }
+[data-dash="bars"] .dash .card h3 { font-size: calc(var(--dash-size) * .94); }
+[data-dash="bars"] .dash .qn { display: block; color: var(--muted); font-size: calc(var(--dash-size) * .84); font-variant-numeric: tabular-nums; }
+[data-dash="bars"] .dash .qbar { display: block; grid-column: 2 / 4; grid-row: 2; height: 6px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 11%, transparent); overflow: hidden; }
+[data-dash="bars"] .dash .qbar i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0) 60%), var(--c); }
+[data-dash="bars"] .dash .card .more { position: static; grid-column: 4; grid-row: 1 / 3; }
+[data-dash="bars"] .dash .card.add { display: flex; justify-content: flex-start; font-size: calc(var(--dash-size) * .94); }
+
+/* colour cards with a large faint picture */
+[data-dash="tint"] .dash .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dash-size) * 12.6), 1fr)); gap: calc(var(--dash-size) * .7); }
+[data-dash="tint"] .dash .card { align-items: flex-start; overflow: hidden; min-height: calc(var(--dash-size) * 5.4); padding: calc(var(--dash-size) * .85); padding-right: 36px; border-color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 60%, transparent), transparent 55%), color-mix(in srgb, var(--c, var(--accent)) 21%, var(--surface)); }
+[data-dash="tint"] .dash .card:hover { border-color: color-mix(in srgb, var(--c, var(--accent)) 50%, transparent); }
+[data-dash="tint"] .dash .card > div:not(.badge) { position: relative; z-index: 1; }
+[data-dash="tint"] .dash .card .badge { position: absolute; right: -6px; bottom: calc(var(--dash-size) * -.8); width: auto; height: auto; background: none; box-shadow: none; font-size: calc(var(--dash-size) * 3.3); line-height: 1.2; opacity: .32; pointer-events: none; }
+[data-dash="tint"] .dash .card h3 { font-size: calc(var(--dash-size) * .94); }
+[data-dash="tint"] .dash .card .more { top: 4px; right: 4px; z-index: 2; }
+[data-dash="tint"] .dash .card.add { align-items: center; border: 1px dashed var(--line); padding-right: calc(var(--dash-size) * .85); }
+@media (max-width: 600px) { [data-dash="icons"] .dash .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dash-size) * 6), 1fr)); } }

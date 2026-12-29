@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.11';
+const APP_VERSION = 'Phase 5.12';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -90,14 +90,23 @@ const THEMES = [
 ];
 
 const SKEY = 'fcpsbook.settings.v1';
-const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false };
+const DEF = { theme: 'light', uiFont: 'lato', noteFont: 'lato', noteSize: 17, seeded: false, lastBackup: 0, lastNode: null, expanded: [], persistAsked: false, customTags: [], dashSize: 17, sysListV: 0, fcShuffle: true, sysSort: 'custom', sysSeen: {}, sideOff: false, dash: 'icons' };
 let ST = { ...DEF };
 try { ST = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 const saveST = () => { try { localStorage.setItem(SKEY, JSON.stringify(ST)); } catch (e) {} };
 
+/* the looks a person can choose for the dashboard; styles.css draws each from the same page */
+const DASHES = [
+  { id: 'icons', name: 'App icons', svg: [0, 1, 2].map(i => `<rect x="${12 + i * 32}" y="6" width="20" height="20" rx="6" fill="${['#14A3A3', '#8B5CF6', '#EA7A2B'][i]}"/><rect x="${13 + i * 32}" y="31" width="18" height="3" rx="1.5" fill="currentColor" opacity=".45"/>`).join('') },
+  { id: 'bars', name: 'List with bars', svg: [0, 1, 2].map(i => `<rect x="8" y="${6 + i * 11}" width="92" height="5" rx="2.5" fill="currentColor" opacity=".15"/><rect x="8" y="${6 + i * 11}" width="${[84, 52, 28][i]}" height="5" rx="2.5" fill="${['#14A3A3', '#3B6FE0', '#EA7A2B'][i]}"/>`).join('') },
+  { id: 'tint', name: 'Colour cards', svg: [0, 1, 2, 3].map(i => `<rect x="${8 + (i % 2) * 48}" y="${4 + (i >> 1) * 18}" width="44" height="14" rx="4" fill="${['#14A3A3', '#8B5CF6', '#EA7A2B', '#3B6FE0'][i]}" opacity=".38"/>`).join('') }
+];
+const dashById = id => DASHES.find(x => x.id === id) || DASHES[0];
+
 function applyLook() {
   const r = document.documentElement;
   r.dataset.theme = ST.theme;
+  r.dataset.dash = dashById(ST.dash).id;
   r.style.setProperty('--font-ui', fontCss(fontById(ST.uiFont)));
   r.style.setProperty('--font-note', fontCss(fontById(ST.noteFont)));
   r.style.setProperty('--note-size', ST.noteSize + 'px');
@@ -953,9 +962,11 @@ const sep = '<span class="sep" aria-hidden="true">›</span>';
 const counts = (a, b) => `<div class="counts"><span><b>${a[0]}</b> ${a[0] === 1 ? a[1] : a[1] + 's'}</span>${b ? `<span><b>${b[0]}</b> ${b[0] === 1 ? b[1] : b[1] + 's'}</span>` : ''}</div>`;
 
 function sysCard(s) {
+  const n = IX.sysQ.get(s.id) || 0, top = Math.max(1, ...S.systems.map(x => IX.sysQ.get(x.id) || 0));
   return `<article class="card sys" ${isCustom() ? 'draggable="true"' : ''} tabindex="0" role="link" data-id="${s.id}" style="--c:${s.color}" aria-label="${esc(s.name)}">
     <div class="badge" aria-hidden="true">${esc(s.emoji)}</div>
-    <div><h3>${esc(s.name)}</h3>${counts([topicsOf(s.id).length, 'topic'], [IX.sysQ.get(s.id) || 0, 'question'])}</div>
+    <div><h3>${esc(s.name)}</h3>${counts([topicsOf(s.id).length, 'topic'], [n, 'question'])}</div>
+    <span class="qn${n ? '' : ' zero'}" aria-hidden="true">${n}</span><span class="qbar" aria-hidden="true"><i style="width:${n ? Math.max(2, Math.round(n / top * 100)) : 0}%"></i></span>
     <button class="icon-btn more" data-act="sys-menu" data-id="${s.id}" aria-label="Options for ${esc(s.name)}">${ic('dots')}</button>
   </article>`;
 }
@@ -967,7 +978,7 @@ function viewHome() {
     const days = ST.lastBackup ? Math.floor((Date.now() - ST.lastBackup) / 864e5) : 0;
     banner = `<div class="banner"><p><b>${ST.lastBackup ? `Last backup was ${plural(days, 'day')} ago.` : 'No backup yet.'}</b> Your book is stored only in this browser, so keep a backup file somewhere safe.</p><button class="btn small" data-act="backup-now">${ic('download', 16)} Back up now</button></div>`;
   }
-  return `<section>
+  return `<section class="dash">
     <div class="home-head">
       <div><h1>FCPS ANAESTHESIA</h1><p class="tally">${plural(S.systems.length, 'system')}, ${plural(nT, 'topic')}, ${plural(nQ, 'question')}</p></div>
       <div class="head-actions">
@@ -984,7 +995,7 @@ function viewHome() {
     ${S.systems.length ? `<div class="sort-row"><label>Sort systems ${sortSelect('sysSort')}</label></div>
       <div class="grid" id="grid">${sortedSystems().map(sysCard).join('')}
       <button class="card add" data-act="add-system">${ic('plus', 18)} Add system</button></div>
-      <p class="hint">${isCustom() ? 'Drag a card to reorder, or use the ⋮ menu on any card.' : 'Cards are sorted automatically. Choose “My order” to drag them into your own order.'}</p>`
+      <p class="hint">${isCustom() ? 'Drag a system to reorder, or use its ⋮ menu. Change the dashboard design in Settings.' : 'Systems are sorted automatically. Choose “My order” to drag them into your own order.'}</p>`
       : `<div class="empty"><p>No systems yet. Add your first one to start building the book.</p><button class="btn primary" data-act="add-system">${ic('plus', 16)} Add system</button></div>`}
   </section>`;
 }
@@ -1069,7 +1080,7 @@ function viewNode(n) {
 
 function studyRow() {
   const cnt = studyCounts();
-  const card = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small>${plural(n, 'question')}</small></span></a>`;
+  const card = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small data-n="${n}">${plural(n, 'question')}</small></span></a>`;
   return `<div class="study-row" aria-label="Revision lists">${REVS.map(r => card('#/study/' + r.id, r.color, 'flag', r.short, cnt[r.id] || 0)).join('')}${card('#/study/hard', '#A24BD8', 'tag', 'Hard topics', cnt.hard || 0)}</div>`;
 }
 function studyCounts() {
@@ -1079,7 +1090,7 @@ function studyCounts() {
   return c;
 }
 function examRow() {
-  return `<div class="study-row" aria-label="Exam sections">${EXAMS.map(x => `<a class="study-card" style="--c:${x.color}" href="#/exam/${x.id}">${ic(x.icon, 20)}<span><b>${esc(x.plural)}</b><small>${examCount(examsOf(x.id).length, x)}</small></span></a>`).join('')}</div>`;
+  return `<div class="study-row" aria-label="Exam sections">${EXAMS.map(x => `<a class="study-card" style="--c:${x.color}" href="#/exam/${x.id}">${ic(x.icon, 20)}<span><b>${esc(x.plural)}</b><small data-n="${examsOf(x.id).length}">${examCount(examsOf(x.id).length, x)}</small></span></a>`).join('')}</div>`;
 }
 function viewStudy(key) {
   const isRev = !!revById(key), meta = isRev ? revById(key) : tagById(key);
@@ -1147,7 +1158,7 @@ function foldPaper(r) {
 }
 const anyCard = (it, i) => it.kind ? entryCard(it, i, { path: true }) : qaCard(it, i, { path: true });
 const pxCount = id => allItems().filter(it => srcsOf(it).some(o => o.e === id)).length;
-const pxCard = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small>${plural(n, 'question')}</small></span></a>`;
+const pxCard = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small data-n="${n}">${plural(n, 'question')}</small></span></a>`;
 const pxCards = () => PX.map(x => pxCard('#/papers/' + x.id, x.color, 'file', x.name, pxCount(x.id))).join('');
 const paperRow = () => `<div class="fld-label"><a href="#/papers">Past papers</a></div><div class="study-row" aria-label="Past papers">${pxCards()}</div>`;
 const foldBtns = n => n > 1 ? `<span><button class="btn small ghost" data-act="expand-all">Show all answers</button> <button class="btn small ghost" data-act="collapse-all">Hide all answers</button></span>` : '';
@@ -3367,6 +3378,7 @@ async function openSettings() {
     title: 'Settings', primary: 'Done', secondary: null, wide: true,
     html: `<div class="set-sec"><h3>Light themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => !t.night))}</div>
         <h3 style="margin-top:8px">Night themes</h3><div class="theme-grid">${themeBtns(THEMES.filter(t => t.night))}</div></div>
+      <div class="set-sec"><h3>Dashboard design</h3><div class="theme-grid dash-pick">${DASHES.map(x => `<button type="button" class="dash-btn${dashById(ST.dash).id === x.id ? ' on' : ''}" data-dash-id="${x.id}" aria-pressed="${dashById(ST.dash).id === x.id}"><svg viewBox="0 0 108 40" aria-hidden="true">${x.svg}</svg><span class="n">${x.name}</span></button>`).join('')}</div></div>
       <div class="set-sec"><h3>Dashboard text size</h3><div class="range-row"><span class="small">Small</span><input type="range" id="dsRange" min="11" max="22" step="1" value="${ST.dashSize || 17}" aria-label="Dashboard text size"><span class="small">Large</span></div>
         <p class="muted small">Smaller text fits more systems on screen. You can also use the A− and A+ buttons on the dashboard.</p></div>
       <div class="set-sec"><h3>App font</h3><div class="font-grid" id="fgUi">${fontGrid('uiFont')}</div></div>
@@ -3378,6 +3390,8 @@ async function openSettings() {
       <p class="muted small">FCPS ANAESTHESIA, ${APP_VERSION}</p>`,
     onOpen: d => {
       d.addEventListener('click', e => {
+        const h = e.target.closest('.dash-btn');
+        if (h) { ST.dash = h.dataset.dashId; saveST(); applyLook(); $$('.dash-btn', d).forEach(b => { b.classList.toggle('on', b === h); b.setAttribute('aria-pressed', b === h); }); return; }
         const t = e.target.closest('.theme-btn');
         if (t) { ST.theme = t.dataset.tid; saveST(); applyLook(); paint($('#main')); $$('.theme-btn', d).forEach(b => b.classList.toggle('on', b === t)); return; }
         const f = e.target.closest('.font-btn');
