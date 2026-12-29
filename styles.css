@@ -24,6 +24,7 @@
 [data-theme="forest"] { --bg:#E4F0E6; --surface:#F5FAF5; --surface2:#D2E5D6; --ink:#14301F; --muted:#4F6E5A; --line:#B8D3BF; --accent:#1E7F4F; --accent-ink:#FFFFFF; --bar:#F5FAF5; color-scheme: light; }
 [data-theme="rose"]   { --bg:#FBE9F0; --surface:#FFF7FA; --surface2:#F5D5E2; --ink:#3A1526; --muted:#85505F; --line:#EDC3D3; --accent:#C2185B; --accent-ink:#FFFFFF; --bar:#FFF7FA; color-scheme: light; }
 [data-theme="brick"]  { --bg:#FFF3C4; --surface:#FFFFFF; --surface2:#FFE88F; --ink:#17130C; --muted:#625628; --line:#E6CC66; --accent:#A8321F; --accent-ink:#FFFFFF; --bar:#17130C; color-scheme: light; }
+[data-theme="beige"]  { --bg:#E9DFD3; --surface:#FCF8F2; --surface2:#EDE1D3; --ink:#3A2B21; --muted:#735F51; --line:#D9C8B6; --accent:#80543A; --accent-ink:#FFF9F1; --bar:#F6EFE6; color-scheme: light; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -839,32 +840,31 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 }
 .ptag svg, .ptag button { color: #fff; }
 
-/* the side column: black, round coloured buttons, light lettering, one yellow for "you are here" */
+/* the side column: tinted from the theme in use, round coloured buttons, light lettering, the theme colour for "you are here" */
 .sidebar {
-  --ink: #FFFFFF; --muted: #A9ACB6; --line: #2C2F37; --surface: #17191E; --surface2: #1E2026; --bg: #17191E; --accent: #FBC234;
-  color: var(--ink); color-scheme: dark; background: #08090B; border-right: 1px solid #23252C; font-weight: 400;
+  --side: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--ink); background: var(--side); border-right: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); font-weight: 400;
 }
 .navgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 4px; padding: 8px 0 6px; }
 .sidebar .tree-home { flex-direction: column; justify-content: flex-start; gap: 6px; min-height: 0; margin: 0; padding: 2px 0; font-weight: 400; background: none; border-radius: 10px; }
 .nb { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; }
-.nl { font-size: 12.5px; line-height: 1.25; text-align: center; color: #E4E5EA; }
-.nn { position: absolute; top: -3px; left: 31px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: #fff; color: #08090B; font-size: 11px; line-height: 17px; text-align: center; }
-.tree-home:hover .nb { filter: brightness(1.18); }
-.tree-home:hover .nl { color: #fff; }
-.tree-home.on .nb { background: #FBC234; color: #08090B; box-shadow: 0 0 0 2px #08090B, 0 0 0 4px #FBC234; }
-.tree-home.on .nl { color: #FBC234; }
+.nl { font-size: 12.5px; line-height: 1.25; text-align: center; color: var(--ink); }
+.nn { position: absolute; top: -3px; left: 31px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--ink); color: var(--side); font-size: 11px; line-height: 17px; text-align: center; }
+.tree-home:hover .nb { filter: brightness(1.1); }
+.tree-home.on .nb { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--side), 0 0 0 4px var(--accent); }
+.tree-home.on .nl { color: var(--accent); }
 .sidebar .trow { min-height: 38px; }
 .sidebar .trow .tname, .sidebar .trow.sys .tname { font-weight: 400; font-size: 15px; height: 38px; gap: 10px; }
 .sidebar .trow.sub .tname { font-size: 14px; }
-.sidebar .trow.sys .em { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; background: color-mix(in srgb, var(--c) 62%, #08090B); }
-.sidebar .trow:hover { background: #1E2026; }
-.sidebar .trow.on { background: #23252C; }
-.sidebar .trow.on .tname, .sidebar .trow.on .tcount { color: #FBC234; }
-.sidebar .trow.sys.on .em { box-shadow: 0 0 0 2px #FBC234; }
-.sidebar .side-tools input, .sidebar .side-tools select { background: #17191E; color: var(--ink); border: 1px solid var(--line); font-weight: 400; }
+.sidebar .trow.sys .em { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; background: color-mix(in srgb, var(--c) 34%, var(--surface)); }
+.sidebar .trow:hover { background: color-mix(in srgb, var(--accent) 11%, var(--side)); }
+.sidebar .trow.on { background: color-mix(in srgb, var(--accent) 20%, var(--side)); }
+.sidebar .trow.on .tname, .sidebar .trow.on .tcount { color: var(--ink); }
+.sidebar .trow.sys.on .em { box-shadow: 0 0 0 2px var(--accent); }
+.sidebar .side-tools input, .sidebar .side-tools select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-weight: 400; }
 .sidebar .side-tools input::placeholder { color: var(--muted); }
 .sidebar .caret { box-shadow: none; background: transparent; border: 0; }
-.sidebar option { background: #17191E; color: #fff; }
+.sidebar option { background: var(--surface); color: var(--ink); }
 
 /* editor toolbar: lighter version so it stays calm while writing */
 .tblbar .tact, .tb .tbtn { background-image: var(--gloss); box-shadow: inset 0 1px 0 var(--rim), 0 2px 0 var(--edge); }
@@ -1003,3 +1003,21 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 
 /* note cards are one flat piece: no lighter upper half */
 .ncard { background: color-mix(in srgb, var(--c, var(--accent)) 9%, var(--surface)); box-shadow: 0 6px 14px -9px var(--drop); }
+
+/* ---------- side column per theme, and the Soft beige theme (5.17) ---------- */
+[data-theme="brick"] .sidebar { --side: #FFE070; }
+[data-theme="beige"] .sidebar { --side: #DCCBB8; }
+@media screen {
+[data-theme="beige"] { --drop: rgba(88,60,40,.22); }
+/* soft window light over warm sand */
+[data-theme="beige"] .main { background: linear-gradient(112deg, transparent 34%, rgba(255,255,255,.38) 40%, rgba(255,255,255,.38) 50%, transparent 56%, transparent 62%, rgba(255,255,255,.22) 66%, rgba(255,255,255,.22) 71%, transparent 76%), radial-gradient(760px 560px at 100% 100%, rgba(190,146,112,.32), transparent 70%), radial-gradient(620px 460px at 0 0, rgba(244,220,204,.75), transparent 70%), var(--bg); }
+[data-theme="beige"] .brand-mark { background: var(--gloss), #80543A; }
+[data-theme="beige"] :is(.card.sys, .study-card, .topic, .qa, .res, .ncard, .sys-hero, .tree-home, .trow, .tkids) { --c: #8B5E42 !important; }
+[data-theme="beige"] :is(.card.sys, .study-card, .topic, .ncard, .tree-home, #treeSys > .trow):nth-child(5n+2) { --c: #7C7867 !important; }
+[data-theme="beige"] :is(.card.sys, .study-card, .topic, .ncard, .tree-home, #treeSys > .trow):nth-child(5n+3) { --c: #B07F5C !important; }
+[data-theme="beige"] :is(.card.sys, .study-card, .topic, .ncard, .tree-home, #treeSys > .trow):nth-child(5n+4) { --c: #967668 !important; }
+[data-theme="beige"] :is(.card.sys, .study-card, .topic, .ncard, .tree-home, #treeSys > .trow):nth-child(5n) { --c: #9C8355 !important; }
+}
+:is([data-theme="dark"], [data-theme="midnight"], [data-theme="black"], [data-theme="charcoal"], [data-theme="nightwarm"], [data-theme="dusk"]) .sidebar { --side: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+[data-theme="beige"] .sidebar { --line: #C5B09A; }
+@media screen { [data-theme="beige"] .main :is(section, .page-head, .bar-accent, .chips, .chip.add) { --c: #8B5E42 !important; } }
