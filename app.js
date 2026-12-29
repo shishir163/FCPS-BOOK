@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.12';
+const APP_VERSION = 'Phase 5.13';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -81,6 +81,7 @@ const THEMES = [
   { id: 'ocean', name: 'Ocean', c: ['#E2EFFA', '#F6FAFE', '#0B63CE'] },
   { id: 'forest', name: 'Forest', c: ['#E4F0E6', '#F5FAF5', '#1E7F4F'] },
   { id: 'rose', name: 'Rose', c: ['#FBE9F0', '#FFF7FA', '#C2185B'] },
+  { id: 'brick', name: 'Yellow brick', c: ['#FFD94A', '#17130C', '#A8321F'] },
   { id: 'dark', name: 'Dark', night: 1, c: ['#0E121A', '#161C28', '#4CCFC4'] },
   { id: 'midnight', name: 'Midnight blue', night: 1, c: ['#0A1020', '#111B33', '#6CA8FF'] },
   { id: 'black', name: 'Pure black', night: 1, c: ['#000000', '#0B0B0D', '#7CE0C3'] },

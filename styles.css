@@ -23,6 +23,7 @@
 [data-theme="ocean"]  { --bg:#E2EFFA; --surface:#F6FAFE; --surface2:#D3E5F6; --ink:#0F2A44; --muted:#4B6884; --line:#BCD3E8; --accent:#0B63CE; --accent-ink:#FFFFFF; --bar:#F6FAFE; color-scheme: light; }
 [data-theme="forest"] { --bg:#E4F0E6; --surface:#F5FAF5; --surface2:#D2E5D6; --ink:#14301F; --muted:#4F6E5A; --line:#B8D3BF; --accent:#1E7F4F; --accent-ink:#FFFFFF; --bar:#F5FAF5; color-scheme: light; }
 [data-theme="rose"]   { --bg:#FBE9F0; --surface:#FFF7FA; --surface2:#F5D5E2; --ink:#3A1526; --muted:#85505F; --line:#EDC3D3; --accent:#C2185B; --accent-ink:#FFFFFF; --bar:#FFF7FA; color-scheme: light; }
+[data-theme="brick"]  { --bg:#FFF3C4; --surface:#FFFFFF; --surface2:#FFE88F; --ink:#17130C; --muted:#625628; --line:#E6CC66; --accent:#A8321F; --accent-ink:#FFFFFF; --bar:#17130C; color-scheme: light; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -940,3 +941,50 @@ body.note-open #addNote { left: calc((100% - var(--nw)) / 2); }
 [data-dash="tint"] .dash .card .more { top: 4px; right: 4px; z-index: 2; }
 [data-dash="tint"] .dash .card.add { align-items: center; border: 1px dashed var(--line); padding-right: calc(var(--dash-size) * .85); }
 @media (max-width: 600px) { [data-dash="icons"] .dash .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dash-size) * 6), 1fr)); } }
+
+/* ---------- smaller top of the dashboard and note cards (5.13) ---------- */
+.dash .home-head { align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.dash .home-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.dash .home-head h1 { font-size: 24px; letter-spacing: -.015em; }
+.dash .tally { margin-top: 0; font-size: 13.5px; }
+.dash .head-actions { gap: 7px; }
+.dash .head-actions .btn { height: 32px; padding: 0 11px; font-size: 13.5px; gap: 6px; border-radius: 9px; }
+.dash .head-actions .seg button { height: 30px; padding: 0 10px; font-size: 13px; }
+.dash .resume { max-width: 230px; }
+.dash .banner { padding: 6px 12px; margin-bottom: 10px; font-size: 13.5px; gap: 6px 12px; border-radius: 10px; }
+.dash .banner .btn, .dash .nhome .btn { height: 28px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
+.dash .nhome { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 12px; margin-bottom: 12px; border-radius: 10px; font-size: 14px; }
+.dash .nhome-top { display: contents; }
+.dash .nhome-top .btn { order: 3; margin-left: auto; }
+.dash .nhome-list { order: 2; flex: 1; min-width: 0; margin: 0; }
+.dash .nhome-list button { max-width: 180px; padding: 2px 10px; }
+@media (max-width: 600px) { .dash .nhome-list { order: 4; flex: 1 0 100%; } }
+
+/* every note card is the same size in a row, with a short look at the note */
+.ngrid:not(.full) { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); align-items: stretch; }
+.ngrid:not(.full) .ncard { display: flex; flex-direction: column; padding: 6px 10px 8px; border-top-width: 1px; }
+.ngrid:not(.full) .ntitle { font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0; margin: 3px 0; }
+.ngrid:not(.full) .ncard .icon-btn { width: 26px; height: 26px; border-radius: 7px; background: transparent; border: 0; box-shadow: none; }
+.ngrid:not(.full) .nbody { font-size: 12.5px; line-height: 1.45; height: 92px; max-height: none; margin-top: 2px; -webkit-mask-image: linear-gradient(#000 66px, transparent 92px); mask-image: linear-gradient(#000 66px, transparent 92px); }
+.ngrid:not(.full) .ncard footer { margin-top: auto; padding-top: 6px; }
+@media (max-width: 600px) { .ngrid:not(.full) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+
+/* yellow, white, black and brick red, for daytime */
+@media screen {
+[data-theme="brick"] .main { background: radial-gradient(720px 480px at 6% -4%, rgba(255,201,20,.55), transparent 70%), radial-gradient(640px 520px at 104% 30%, rgba(168,50,31,.13), transparent 70%), var(--bg); }
+[data-theme="brick"] .topbar, [data-theme="brick"] .sidebar {
+  --ink: #FFF6D6; --muted: #D3C48E; --line: rgba(255,214,64,.28); --surface: #2A2316; --surface2: #332A19; --accent: #FFCB1F; --accent-ink: #17130C;
+  --rim: rgba(255,255,255,.2); --drop: rgba(0,0,0,.4); --edge: #000;
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.06) 46%, rgba(255,255,255,0) 52%, rgba(255,255,255,.04) 100%);
+  color: var(--ink); color-scheme: dark;
+}
+[data-theme="brick"] .topbar { border-bottom: 3px solid #FFCB1F; }
+[data-theme="brick"] .brand-mark { background: var(--gloss), #A8321F; color: #fff; }
+[data-theme="brick"] .sidebar { background: linear-gradient(180deg, #211B10, #100D07); border-right-color: rgba(255,214,64,.3); }
+[data-theme="brick"] .sidebar .tree-home.on, [data-theme="brick"] .sidebar .trow.on { background: #A8321F; box-shadow: inset 3px 0 0 #FFCB1F; }
+[data-theme="brick"] .sidebar option { background: #211B10; }
+}
+.ngrid:not(.full) .ncard footer { flex-wrap: nowrap; overflow: hidden; }
+.ngrid:not(.full) .ntag { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ngrid:not(.full) .nsrc { flex: none; white-space: nowrap; }
+@media screen { [data-theme="brick"] .banner, [data-theme="brick"] .nhome { background: var(--gloss), #FFE27A; } }
