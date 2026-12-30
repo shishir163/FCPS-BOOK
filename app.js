@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.20';
+const APP_VERSION = 'Phase 5.21';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -39,6 +39,8 @@ const P = {
   home: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>',
   dot: '<circle cx="12" cy="12" r="2"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  indent: '<path d="M4 5h16M12 10h8M12 14h8M4 19h16"/><path d="m4 9 3 3-3 3"/>',
+  outdent: '<path d="M4 5h16M12 10h8M12 14h8M4 19h16"/><path d="m7 9-3 3 3 3"/>',
   undo: '<path d="M9 8 4 13l5 5"/><path d="M4 13h10a6 6 0 0 1 0 12"/>',
   redo: '<path d="m15 8 5 5-5 5"/><path d="M20 13H10a6 6 0 0 0 0 12"/>',
   alignL: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
@@ -622,7 +624,11 @@ function walk(root, paste) {
       }
       return p.join(';');
     };
-    const align = () => { const a = st.textAlign; return (a === 'center' || a === 'right' || a === 'justify') ? ` style="text-align:${a}"` : ''; };
+    const align = () => {
+      const a = st.textAlign, m = !paste && tabOk(st.marginLeft) ? `margin-left:${st.marginLeft}` : '';
+      const css = [(a === 'center' || a === 'right' || a === 'justify') ? `text-align:${a}` : '', m].filter(Boolean).join(';');
+      return css ? ` style="${css}"` : '';
+    };
 
     switch (tag) {
       case 'BR': out += '<br>'; return;
@@ -650,7 +656,7 @@ function walk(root, paste) {
       case 'H4': case 'H5': case 'H6': out += `<h4${align()}>${inner}</h4>`; return;
       case 'UL': case 'OL': out += `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`; return;
       case 'LI': out += `<li${align()}>${inner}</li>`; return;
-      case 'BLOCKQUOTE': out += `<blockquote>${inner}</blockquote>`; return;
+      case 'BLOCKQUOTE': out += `<blockquote${align()}>${inner}</blockquote>`; return;
       case 'TABLE': out += `<table>${inner}</table>`; return;
       case 'THEAD': case 'TBODY': case 'TFOOT': out += `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`; return;
       case 'TR': { const h = !paste && /^\d{2,3}px$/.test(st.height || '') ? ` style="height:${st.height}"` : ''; out += `<tr${h}>${inner}</tr>`; return; }
@@ -1483,6 +1489,66 @@ function rewriteLine(box, change) {
   });
 }
 /* Browsers sometimes put colour or size on the whole line (<p style="...">). Saving used to throw that away. */
+/* ---------- moving a line to the right (Tab) ---------- */
+const TAB_PX = 32, TAB_MAX = 6 * TAB_PX, TAB_GAP = '\u2003\u2003';
+const tabOk = v => /^(32|64|96|128|160|192)px$/.test(v || '');
+const LINE_SEL = 'p,li,h3,h4,h5,blockquote,div,td,th';
+/* give every line in a box its own paragraph, so that one line can be moved alone. Text nodes are moved, not copied. */
+function ownLines(box) {
+  const isP = box.tagName === 'P';
+  const loose = Array.from(box.childNodes).some(n => n.nodeName === 'BR' || (n.nodeType === 3 ? n.nodeValue.trim() : n.nodeType === 1 && !isBlock(n) && !/^(TABLE|COLGROUP|FIGURE|IMG)$/.test(n.nodeName)));
+  if (!loose || (isP && !Array.from(box.querySelectorAll('br')).some(b => hasAfter(box, b)))) return;
+  const made = [];
+  let run = [];
+  const flush = before => {
+    if (!run.length) return;
+    const p = isP ? box.cloneNode(false) : document.createElement('p');
+    run[0].parentNode.insertBefore(p, run[0]);
+    run.forEach(n => p.appendChild(n));
+    if (!p.textContent && !p.querySelector('br,img')) p.appendChild(document.createElement('br'));
+    made.push(p); run = [];
+  };
+  /* a break inside bold or coloured writing is first brought up to the top */
+  Array.from(box.querySelectorAll('br')).forEach(br => {
+    while (br.parentNode !== box && !isBlock(br.parentNode)) {
+      const up = br.parentNode, tail = up.cloneNode(false);
+      while (br.nextSibling) tail.appendChild(br.nextSibling);
+      up.parentNode.insertBefore(br, up.nextSibling);
+      if (tail.textContent) br.parentNode.insertBefore(tail, br.nextSibling);
+    }
+  });
+  Array.from(box.childNodes).forEach(n => {
+    if (isBlock(n) || /^(TABLE|FIGURE|IMG|COLGROUP)$/.test(n.nodeName)) return flush();
+    if (n.nodeName === 'BR') { if (run.length) { flush(); n.remove(); } else { run.push(n); flush(); } return; }
+    if (n.nodeType === 3 && !n.nodeValue.trim() && !run.length) return;
+    run.push(n);
+  });
+  flush();
+  if (isP) box.replaceWith(...box.childNodes);
+}
+const hasAfter = (box, br) => { const r = document.createRange(); r.setStartAfter(br); r.setEnd(box, box.childNodes.length); const f = r.cloneContents(); return !!(f.textContent || f.querySelector('br,img')); };
+/* the lines touched by a range */
+function linesIn(root, range) {
+  const at = n => (n.nodeType === 1 ? n : n.parentElement).closest(LINE_SEL);
+  const boxes = new Set([at(range.startContainer), at(range.endContainer)].map(e => e && root.contains(e) ? e : root));
+  root.querySelectorAll('p,div,td,th').forEach(e => { if (range.intersectsNode(e)) boxes.add(e); });
+  if (!range.collapsed) boxes.add(root);
+  const { startContainer: a, startOffset: b, endContainer: c, endOffset: e } = range;
+  boxes.forEach(box => { if (box.tagName !== 'LI' && !/^H/.test(box.tagName)) ownLines(box); });
+  const r = document.createRange();
+  if (root.contains(a) && root.contains(c)) { r.setStart(a, Math.min(b, a.nodeType === 3 ? a.length : a.childNodes.length)); r.setEnd(c, Math.min(e, c.nodeType === 3 ? c.length : c.childNodes.length)); }
+  const all = Array.from(root.querySelectorAll('p,li,h3,h4,h5,blockquote,div:not(.tbox)')).filter(x => r.intersectsNode(x));
+  return { r, lines: all.filter(x => !all.some(y => y !== x && x.contains(y))) };
+}
+function moveLines(lines, step) {
+  lines.forEach(el => {
+    const now = tabOk(el.style.marginLeft) ? parseInt(el.style.marginLeft, 10) : 0;
+    const to = Math.max(0, Math.min(TAB_MAX, now + step * TAB_PX));
+    el.style.marginLeft = to ? to + 'px' : '';
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+  });
+}
+
 function normaliseBlocks(root) {
   root.querySelectorAll('p,div,li,h3,h4,h5,blockquote,td,th,ul,ol').forEach(el => {
     const f = ownFmt(el), cell = el.tagName === 'TD' || el.tagName === 'TH' || el.classList.contains('tbox');
@@ -2136,6 +2202,8 @@ function openEditor(nodeId, qa, kind, ctx) {
       ${tb('justifyLeft', ic('alignL', 17), 'Align left')}${tb('justifyCenter', ic('alignC', 17), 'Centre')}${tb('justifyRight', ic('alignR', 17), 'Align right')}${tb('justifyFull', ic('alignJ', 17), 'Justify')}
       <span class="sep"></span>
       ${tb('insertUnorderedList', ic('ul', 17), 'Bulleted list')}${tb('insertOrderedList', ic('ol', 17), 'Numbered list')}
+      <button type="button" class="tbtn" data-tab="-1" title="Move the line left (Shift+Tab)" aria-label="Move left">${ic('outdent', 17)}</button>
+      <button type="button" class="tbtn" data-tab="1" title="Move the line right (Tab)" aria-label="Move right">${ic('indent', 17)}</button>
       <button type="button" class="tbtn" data-lnk title="Link the selected words to a question or topic" aria-label="Link to a question">${ic('qlink', 17)}</button>
       <button type="button" class="tbtn" data-tnew title="Insert table" aria-label="Insert table">${ic('table', 17)}</button>
       <button type="button" class="tbtn" data-bnew title="Text box (select writing first to box it)" aria-label="Insert text box">${ic('tbox', 17)}</button>
@@ -3058,12 +3126,33 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (!fig || e.metaKey || e.ctrlKey) return;
     if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); figAct('del'); } else pick(null);
   });
+  /* Tab: at the start of a line (or with lines selected) the line moves right; in the middle of a line it leaves a gap. Shift+Tab goes back. */
+  const tabKey = (back, button) => { const H = hists.get(cur); H.at = 0; tabMove(back, button); H.at = 0; };   /* one Undo takes back one Tab */
+  const tabMove = (back, button) => withSel(() => {
+    const sel = getSelection(); if (!sel.rangeCount || !cur.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+    const range = sel.getRangeAt(0), from = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement).closest(LINE_SEL);
+    if (range.collapsed && !button) {
+      const pre = document.createRange(); pre.selectNodeContents(from && cur.contains(from) ? from : cur); pre.setEnd(range.startContainer, range.startOffset);
+      const f = pre.cloneContents(), brs = f.querySelectorAll('br');
+      if (brs.length) { const after = document.createRange(); after.setStartAfter(brs[brs.length - 1]); after.setEnd(f, f.childNodes.length); pre.lineText = after.toString(); }
+      const typed = (pre.lineText === undefined ? f.textContent : pre.lineText).replace(/\u200B/g, '');
+      if (typed) {
+        const t = range.startContainer, o = range.startOffset;
+        if (!back) { document.execCommand('insertText', false, TAB_GAP); return; }
+        if (t.nodeType === 3 && t.data.slice(o - TAB_GAP.length, o) === TAB_GAP) { const x = document.createRange(); x.setStart(t, o - TAB_GAP.length); x.setEnd(t, o); x.deleteContents(); return; }
+      }
+    }
+    const found = linesIn(cur, range);
+    if (!found.lines.length) { if (!back) document.execCommand('insertText', false, TAB_GAP); return; }
+    sel.removeAllRanges(); sel.addRange(found.r);
+    moveLines(found.lines, back ? -1 : 1);
+  });
   /* Tab moves to the next cell; Tab in the last cell adds a row */
   ed.addEventListener('keydown', e => {
-    if (e.key !== 'Tab') return;
-    onSel();
-    const cell = cellNow(); if (!cell || e.target !== ed) return;
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || e.target !== ed) return;
     e.preventDefault();
+    onSel();
+    const cell = cellNow(); if (!cell) return tabKey(e.shiftKey);
     const cells = Array.from(cell.closest('table').querySelectorAll('td,th')), i = cells.indexOf(cell) + (e.shiftKey ? -1 : 1);
     if (cells[i]) cursorIn(cells[i]);
     else if (i > 0) withSel(() => { const n = editTable(cell, 'rowBelow'); cursorIn(n.parentNode.cells[0]); });
@@ -3193,6 +3282,8 @@ function openEditor(nodeId, qa, kind, ctx) {
     if (ta) { tableAct(ta.dataset.t); return; }
     const tn = e.target.closest('[data-tnew]');
     if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); pal.scrollIntoView({ block: 'nearest' }); return; }
+    const mv = e.target.closest('[data-tab]');
+    if (mv) { tabKey(mv.dataset.tab === '-1', true); return; }
     const cb = e.target.closest('[data-caseb]');
     if (cb) {
       if (!pal.hidden && pal.dataset.kind === 'case') { pal.hidden = true; return; }
