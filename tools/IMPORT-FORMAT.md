@@ -54,7 +54,7 @@ or Settings > Import questions from a file.
   `rev` (optional): Night before exam, 1 week before exam, Last month. Unknown names are left out.
 - `exam` (optional, on a question or an exam entry): where it was asked, as text or a list, for example
   `"exam": ["FCPS January 2026 Paper 1", "MD July 2024"]`. Exams: FCPS (final), MD (Anaesthesia), MD Critical Care, FCPS Midterm, DA, MCPS, FRCA (final). The year is required;
-  month, paper and question number are optional, in any order. Never guess an exam year that the document does not give.
+  month, paper and question number (with its part, such as Q2a) are optional, in any order. Never guess an exam year that the document does not give.
 - `exams[].kind` is one of: `viva`, `ospe`, `long`, `short`. `system` is optional.
 - Questions that already exist in the same topic are skipped (compared by question text).
 - Split very large sets into several files, for example one per system. Several files can be imported together.

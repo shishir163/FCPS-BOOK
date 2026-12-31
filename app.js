@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.22';
+const APP_VERSION = 'Phase 5.23';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -256,12 +256,15 @@ const PX = [
 ];
 const pxById = id => PX.find(x => x.id === id);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const srcObj = t => { const a = String(t).split('|'); return { e: a[0], y: +a[1] || 0, s: +a[2] || 0, p: +a[3] || 0, n: +a[4] || 0 }; };
-const srcStr = o => [o.e, o.y, o.s || '', o.p || '', o.n || ''].join('|');
+/* question number with its part: 2a is kept as 2.1, 2b as 2.2, so that a paper stays in its own order */
+const noVal = t => { const m = /^(\d{1,2})([a-h]?)$/.exec(String(t || '')); return m ? (+m[1] * 10 + (m[2] ? m[2].charCodeAt(0) - 96 : 0)) / 10 : 0; };
+const noStr = n => { const k = Math.round(n * 10); return k ? Math.floor(k / 10) + (k % 10 ? String.fromCharCode(96 + k % 10) : '') : ''; };
+const srcObj = t => { const a = String(t).split('|'); return { e: a[0], y: +a[1] || 0, s: +a[2] || 0, p: +a[3] || 0, n: noVal(a[4]) }; };
+const srcStr = o => [o.e, o.y, o.s || '', o.p || '', noStr(o.n)].join('|');
 const srcOk = t => { const o = srcObj(t); return !!pxById(o.e) && o.y > 1970 && o.y < 2100 && o.s <= 12 && o.p <= 4; };
 const srcsOf = it => (Array.isArray(it.src) ? it.src : []).filter(srcOk).map(srcObj);
 const srcShort = o => [pxById(o.e).short, o.s ? MONTHS[o.s - 1].slice(0, 3) : '', o.y, o.p ? 'P' + o.p : ''].filter(Boolean).join(' ');
-const srcLong = o => [pxById(o.e).name, o.y, o.s ? MONTHS[o.s - 1] : '', o.p ? 'Paper ' + o.p : '', o.n ? 'Q' + o.n : ''].filter(Boolean).join(' › ');
+const srcLong = o => [pxById(o.e).name, o.y, o.s ? MONTHS[o.s - 1] : '', o.p ? 'Paper ' + o.p : '', o.n ? 'Q' + noStr(o.n) : ''].filter(Boolean).join(' › ');
 /* no empty list is kept, so an untouched question stays exactly as it was */
 const setSrc = (it, list) => { const v = mergeSrc([], list || []); if (v.length) it.src = v; else delete it.src; return it; };
 /* adds new places; a fuller version (with month or paper) replaces a vaguer one of the same exam and year */
@@ -294,7 +297,7 @@ const T_EXAM = '\\b(?:fcps|mcps|frca|md|da|xmid|xmdcc)\\b';
 const T_MONTH = '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b(?:[\\s\\-\'’.,]*\\d\\d(?!\\d))?';
 const T_YEAR = '\\b(?:19|20)\\d\\d\\b';
 const T_PAPER = '\\bp(?:aper)?[\\s.:\\-]*(?:no[\\s.]*)?(?:iii|ii|i|[1-4]|one|two)\\b|\\b(?:1\\s?st|2\\s?nd|first|second)\\s+paper\\b';
-const T_NO = '\\bq(?:uestion)?[\\s.:\\-]*(?:no[\\s.:\\-]*)?\\d{1,2}\\b';
+const T_NO = '\\bq(?:uestion)?[\\s.:\\-]*(?:no[\\s.:\\-]*)?\\d{1,2}[a-h]?\\b';
 const T_ANY = [T_EXAM, T_MONTH, T_YEAR, T_PAPER, T_NO].join('|');
 const paperNo = t => /iii|3/.test(t) ? 3 : /4/.test(t) ? 4 : /ii|2|two|second/.test(t) ? 2 : 1;
 function parseSrc(text) {
@@ -308,7 +311,7 @@ function parseSrc(text) {
       const yy = m[2].match(/(\d\d)$/); if (yy) toks.push(['y', 2000 + +yy[1]]);
     } else if (m[3]) toks.push(['y', +m[3]]);
     else if (m[4]) toks.push(['p', paperNo(m[4].replace(/paper/, ''))]);
-    else toks.push(['n', +m[5].match(/\d+$/)[0]]);
+    else toks.push(['n', noVal(m[5].match(/\d+[a-h]?$/)[0])]);
   }
   const out = []; let cur = {}, inh = new Set();
   const next = keep => { out.push(cur); const o = {}; inh = new Set(); keep.forEach(k => { if (cur[k] !== undefined) { o[k] = cur[k]; inh.add(k); } }); cur = o; };
@@ -1036,7 +1039,7 @@ function qaCard(q, i, o = {}) {
   const closed = collapsed.has(q.id), n = IX.node.get(q.nodeId), sys = IX.sys.get(q.systemId), pills = qaPills(q);
   return `<article class="qa${closed ? ' closed' : ''}" id="qa-${q.id}" data-id="${q.id}" style="--c:${sys.color}">
     <header class="qa-head" data-act="toggle-qa" data-id="${q.id}">
-      <span class="qa-n">${i + 1}</span>
+      <span class="qa-n">${o.no || i + 1}</span>
       <div class="qa-title">
         ${o.path && n ? `<a class="qa-path" href="#/n/${n.id}/${q.id}">${esc(pathOf(n))}</a>` : ''}
         ${titleBlock(q, 'h3')}
@@ -1160,7 +1163,7 @@ function foldPaper(r) {
   ids.forEach(id => { if (!was.has(id)) collapsed.add(id); });
   folded = ids;
 }
-const anyCard = (it, i) => it.kind ? entryCard(it, i, { path: true }) : qaCard(it, i, { path: true });
+const anyCard = (it, i, no) => it.kind ? entryCard(it, i, { path: true }) : qaCard(it, i, { path: true, no: typeof no === 'string' ? no : '' });
 const pxCount = id => allItems().filter(it => srcsOf(it).some(o => o.e === id)).length;
 const pxCard = (href, color, icon, name, n) => `<a class="study-card" style="--c:${color}" href="${href}">${ic(icon, 20)}<span><b>${esc(name)}</b><small data-n="${n}">${plural(n, 'question')}</small></span></a>`;
 const pxCards = () => PX.map(x => pxCard('#/papers/' + x.id, x.color, 'file', x.name, pxCount(x.id))).join('');
@@ -1208,7 +1211,7 @@ function viewPapers(r) {
   return top(`${home}${sep}<a href="#/papers/${px.id}">${esc(px.name)}</a>${sep}${one ? `<a href="${base}">${y}</a>${sep}<span>${sesName(+r.s)}, ${papName(+r.p)}</span>` : `<span>${y}</span>`}`,
     `${px.name} ${y}`, one ? `${sesName(+r.s)}, ${papName(+r.p)}: ${plural(total, 'question')}` : plural(total, 'question'), '', px.color) +
     `<div class="chips">${chip(base, 'Whole year', all.reduce((a, g) => a + g.items.length, 0), !one)}${all.map(g => chip(`${base}/${g.s}/${g.p}`, `${sesName(g.s)}, ${papName(g.p)}`, g.items.length, one && g.s === +r.s && g.p === +r.p)).join('')}</div>` +
-    (total ? `<div class="list-bar"><span>Tap a question to see its answer</span>${foldBtns(total)}</div>${shown.map(g => `${one ? '' : `<h2 class="group-title sysgroup" style="--c:${px.color}">${sesName(g.s)}, ${papName(g.p)}</h2>`}<div class="qa-list">${g.items.map((it, j) => anyCard(it, j)).join('')}</div>`).join('')}` : none('No question here yet.')) + '</section>';
+    (total ? `<div class="list-bar"><span>Tap a question to see its answer</span>${foldBtns(total)}</div>${shown.map(g => `${one ? '' : `<h2 class="group-title sysgroup" style="--c:${px.color}">${sesName(g.s)}, ${papName(g.p)}</h2>`}<div class="qa-list">${g.items.map((it, j) => anyCard(it, j, noStr((srcsOf(it).find(o => o.e === px.id && o.y === y && o.s === g.s && o.p === g.p) || {}).n || 0))).join('')}</div>`).join('')}` : none('No question here yet.')) + '</section>';
 }
 
 /* ---------- exam sections (Viva, OSPE, Long case, Short case) ---------- */
