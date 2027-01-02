@@ -1172,3 +1172,11 @@ select.sel, .sidebar .side-tools select.sel {
 [data-theme="blossom"] :is(.card.sys, .study-card, .topic, .ncard, .tree-home, #treeSys > .trow):nth-child(5n) { --c: #C24C74 !important; }
 @media screen { [data-theme="blossom"] .main :is(section, .page-head, .bar-accent, .chips, .chip.add) { --c: #B8436C !important; } }
 [data-theme="blossom"] .sidebar #treeSys > .trow:not(.on) { background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.30)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), 0 4px 9px -6px rgba(150,40,85,.55); margin-bottom: 5px; border-radius: 999px; }
+
+/* ---------- suggestion topics (5.25) ---------- */
+.sgrow { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.group-title small { font-weight: 500; font-size: 13px; color: var(--muted); }
+.sghot { color: #C23A2B; }
+.sgread.on, .sgread.on:hover { background: #2C7D4A !important; color: #fff !important; }
+.sgpick { max-height: 46vh; overflow: auto; margin-bottom: 12px; }
+.sgnav { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 26px; }

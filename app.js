@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.24';
+const APP_VERSION = 'Phase 5.25';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -54,6 +54,7 @@ const P = {
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>',
   eraser: '<path d="m7 20-4-4 10-10 7 7-6 7z"/><path d="M9 20h11"/>',
+  star: '<path d="m12 4 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
@@ -185,6 +186,9 @@ function reindex() {
 const examsOf = k => IX.exam.get(k) || [];
 const isWord = e => e.kind === 'wlink';
 const entries = () => S.exams.filter(e => !isWord(e));
+/* suggestion topics: kept as word-link records with a year, so that an older copy of the app simply passes over them */
+const isSugg = e => isWord(e) && !!e.sugg;
+const suggs = () => S.exams.filter(isSugg);
 const findItem = id => S.qas.find(x => x.id === id) || S.exams.find(x => x.id === id);
 const storeOf = it => (it.kind ? 'exams' : 'qas');
 const topicsOf = sid => IX.topics.get(sid) || [];
@@ -931,6 +935,7 @@ function parseRoute() {
   if (p[0] === 'notes') return { v: 'notes' };
   if (p[0] === 'search') return { v: 'search', q: decodeURIComponent(p.slice(1).join('/')) };
   if (p[0] === 'papers') return { v: 'papers', e: p[1], y: p[2], s: p[3], p: p[4] };
+  if (p[0] === 'sugg' && notesOn()) return { v: 'sugg', id: p[1] };
   if (p[0] === 'study') return { v: 'study', key: p[1] };
   if (p[0] === 'exam' && p[1]) return { v: 'exam', kind: p[1], id: p[2] };
   return { v: 'home' };
@@ -1000,7 +1005,7 @@ function viewHome() {
     </div>
     ${banner}
     ${notesHome()}
-    ${S.systems.length ? studyRow() + paperRow() + examRow() : ''}
+    ${S.systems.length ? suggRow() + studyRow() + paperRow() + examRow() : ''}
     ${S.systems.length ? `<div class="sort-row"><label>Sort systems ${sortSelect('sysSort')}</label></div>
       <div class="grid" id="grid">${sortedSystems().map(sysCard).join('')}
       <button class="card add" data-act="add-system">${ic('plus', 18)} Add system</button></div>
@@ -1046,6 +1051,7 @@ function qaCard(q, i, o = {}) {
         ${pills ? `<div class="ptags">${pills}</div>` : ''}
       </div>
       <span class="qa-tools">
+        ${o.sg ? `<button class="icon-btn sgread${o.read ? ' on' : ''}" data-act="sugg-read" data-id="${q.id}" data-t="${o.sg}" aria-pressed="${!!o.read}" aria-label="Read" title="Mark as read">${ic('check', 18)}</button>` : ''}
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${q.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
         <button class="icon-btn" data-act="qa-tags" data-id="${q.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
         <button class="icon-btn" data-act="print-item" data-id="${q.id}" aria-label="Print" title="Print or save as PDF">${ic('print', 17)}</button>
@@ -1149,6 +1155,7 @@ const noYear = () => allItems().filter(it => !srcsOf(it).length);
 const repeated = () => allItems().filter(it => srcsOf(it).length > 1).sort((a, b) => srcsOf(b).length - srcsOf(a).length);
 /* the questions a past-paper page lists */
 function paperItems(r) {
+  if (r.v === 'sugg') { const t = suggs().find(x => x.id === r.id); return t ? suggParts(t).flatMap(x => x.items) : []; }
   if (r.v !== 'papers' || !r.e) return [];
   if (r.e === 'none') return r.y ? noYear().filter(it => r.y === 'x' ? !!it.kind : !it.kind && it.systemId === r.y) : [];
   if (r.e === 'repeat') return repeated();
@@ -1214,6 +1221,76 @@ function viewPapers(r) {
     (total ? `<div class="list-bar"><span>Tap a question to see its answer</span>${foldBtns(total)}</div>${shown.map(g => `${one ? '' : `<h2 class="group-title sysgroup" style="--c:${px.color}">${sesName(g.s)}, ${papName(g.p)}</h2>`}<div class="qa-list">${g.items.map((it, j) => anyCard(it, j, noStr((srcsOf(it).find(o => o.e === px.id && o.y === y && o.s === g.s && o.p === g.p) || {}).n || 0))).join('')}</div>`).join('')}` : none('No question here yet.')) + '</section>';
 }
 
+/* ---------- suggestion topics: a short list for the coming exam, each question one tap away ---------- */
+/* the questions of a topic, line by line; a question is shown once, and one that was deleted is left out */
+function suggParts(t) {
+  const had = new Set();
+  return (t.parts || []).map((x, i) => ({ i, t: x.t, s: x.s || '', hot: !!x.hot, items: (x.ids || []).filter(k => !had.has(k) && had.add(k)).map(findItem).filter(it => it && (it.kind ? !isWord(it) : IX.node.get(it.nodeId))) }));
+}
+const suggYear = () => (suggs()[0] || {}).sugg || '2027';
+function suggCount(list) {
+  let n = 0, d = 0;
+  list.forEach(t => { const its = suggParts(t).flatMap(x => x.items), done = new Set(t.done || []); n += its.length; d += its.filter(x => done.has(x.id)).length; });
+  return { n, d };
+}
+const suggSay = c => c.n ? `${c.d} of ${c.n} read` : 'No question yet';
+function suggRow() {
+  const l = suggs(); if (!l.length || !notesOn()) return '';
+  return `<div class="fld-label"><a href="#/sugg">Suggestion ${esc(suggYear())}</a></div><div class="study-row"><a class="study-card" style="--c:#B7791F" href="#/sugg">${ic('star', 20)}<span><b>Suggestion ${esc(suggYear())}</b><small>${plural(l.length, 'topic')}, ${suggSay(suggCount(l))}</small></span></a></div>`;
+}
+function viewSugg(r) {
+  const l = suggs(), y = esc(suggYear()), t = l.find(x => x.id === r.id);
+  const top = (crumbs, title, sub, actions) => `<section style="--c:#B7791F"><nav class="crumbs" aria-label="Breadcrumb"><a href="#/">All systems</a>${sep}${crumbs}</nav>
+    <div class="page-head"><div class="grow"><div class="bar-accent"></div><h1>${title}</h1><p class="sub">${sub}</p></div><div class="actions">${actions}</div></div>`;
+  if (!t) return top(`<span>Suggestion ${y}</span>`, `Suggestion ${y}`, `${plural(l.length, 'topic')}, ${suggSay(suggCount(l))}`, `<button class="btn" data-act="sugg-add">${ic('plus', 16)} Add topic</button>`) +
+    (l.length ? `<div class="study-row sgrow">${l.map(x => { const c = suggCount([x]), full = c.n && c.d === c.n; return `<a class="study-card${full ? ' sgdone' : ''}" style="--c:${full ? '#2C7D4A' : '#B7791F'}" href="#/sugg/${x.id}">${ic(full ? 'check' : 'star', 18)}<span><b>${esc(x.name)}</b><small>${suggSay(c)}${x.asked ? `, asked ${esc(x.asked)}×` : ''}</small></span></a>`; }).join('')}</div>` : '<p class="ph">No topic yet. Import a suggestion file or add a topic.</p>') + '</section>';
+  const parts = suggParts(t), its = parts.flatMap(x => x.items), done = new Set(t.done || []), at = l.indexOf(t);
+  let k = 0;
+  return top(`<a href="#/sugg">Suggestion ${y}</a>${sep}<span>${esc(t.name)}</span>`, esc(t.name), `${suggSay(suggCount([t]))}${t.asked ? `. Asked in ${esc(t.asked)} sessions` : ''}`, `<button class="btn" data-act="sugg-menu" data-id="${t.id}">${ic('dots', 16)} Topic</button>`) +
+    (its.length ? `<div class="list-bar"><span>Tap a question to see its answer</span>${foldBtns(its.length)}</div>` : '') +
+    parts.filter(x => x.items.length || x.i < parts.length).map(x => `<h2 class="group-title sysgroup" style="--c:${x.hot ? '#C23A2B' : '#B7791F'}"><span>${x.hot ? '<span class="sghot" title="Bold in your list">★</span> ' : ''}${esc(x.t)}${x.s ? ` <small>${esc(x.s)}</small>` : ''}</span></h2>
+      <div class="qa-list">${x.items.length ? x.items.map(it => (it.kind ? entryCard : qaCard)(it, k++, { path: true, sg: t.id, read: done.has(it.id) })).join('') : '<p class="ph">No question here yet.</p>'}</div>`).join('') +
+    `<div class="sgnav">${at > 0 ? `<a class="btn" href="#/sugg/${l[at - 1].id}">${ic('left', 16)} ${esc(l[at - 1].name)}</a>` : '<span></span>'}${at < l.length - 1 ? `<a class="btn" href="#/sugg/${l[at + 1].id}">${esc(l[at + 1].name)} ${ic('right', 16)}</a>` : ''}</div></section>`;
+}
+const saveSugg = async t => { t.updatedAt = Date.now(); await save({ exams: [t] }); reindex(); };
+const newSugg = (name, year, more = {}) => ({ id: uid(), kind: 'wlink', sugg: year, name, title: '', body: '', parts: [], done: [], systemId: null, tags: [], rev: [], order: S.exams.length ? Math.max(...S.exams.map(z => +z.order || 0)) + 1 : 0, createdAt: Date.now(), updatedAt: Date.now(), ...more });
+async function askSuggName(title, val) {
+  const v = await openDialog({ title, html: `<label class="fld">Topic name<input type="text" name="n" value="${esc(val || '')}" maxlength="120" autocomplete="off" autofocus></label>`, collect: d => $('[name=n]', d).value.trim() });
+  return v || '';
+}
+/* choose which suggestion topics a question belongs to */
+async function suggPick(id) {
+  const l = suggs(), has = t => (t.parts || []).some(x => (x.ids || []).includes(id));
+  const got = await openDialog({ title: 'Suggestion topics', html: `<div class="sgpick">${l.map(t => `<label class="radio-row"><input type="checkbox" value="${t.id}"${has(t) ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('')}</div>
+    <label class="fld">New topic<input type="text" name="n" maxlength="120" autocomplete="off" placeholder="Leave empty if not needed"></label>`, collect: d => ({ on: $$('.sgpick input:checked', d).map(x => x.value), name: $('[name=n]', d).value.trim() }) });
+  if (!got) return;
+  const put = [];
+  const give = t => { t.parts = t.parts || []; let x = t.parts.find(z => z.own); if (!x) t.parts.push(x = { t: 'Added by me', own: 1, ids: [] }); x.ids.push(id); };
+  l.forEach(t => { const now = got.on.includes(t.id), was = has(t); if (now === was) return; if (now) give(t); else t.parts.forEach(x => { x.ids = (x.ids || []).filter(k => k !== id); }); put.push(t); });
+  if (got.name) { const t = newSugg(got.name, suggYear()); give(t); S.exams.push(t); put.push(t); }
+  if (!put.length) return;
+  put.forEach(t => { t.updatedAt = Date.now(); });
+  await save({ exams: put }); reindex(); foldPaper(parseRoute()); render(true); toast('Saved');
+}
+/* a suggestion file names its questions by system, topic and text; they are looked up in this book */
+async function importSugg(d) {
+  const year = String(d.year || '2027'), topics = d.topics.filter(t => t && String(t.name || '').trim());
+  const by = new Map(); S.qas.forEach(q => { const n = IX.node.get(q.nodeId); if (n) push(by, normQ(q.q), q); });
+  const find = q => { const c = by.get(normQ(q.q)) || []; return c.find(x => normName(IX.node.get(x.nodeId).name) === normName(q.topic || '')) || c[0]; };
+  const miss = [], put = [], before = new Map(); let n = 0, base = S.exams.length ? Math.max(...S.exams.map(z => +z.order || 0)) + 1 : 0;
+  topics.forEach(t => {
+    const parts = (t.parts || []).map(x => ({ t: String(x.t || ''), s: String(x.s || ''), ...(x.hot ? { hot: 1 } : {}), ids: (x.questions || []).map(q => { const f = find(q); if (f) { n++; return f.id; } miss.push(String(q.q).split('\n')[0]); return null; }).filter(Boolean) }));
+    const old = suggs().find(x => x.sugg === year && normName(x.name) === normName(t.name));
+    if (old) { before.set(old.id, { ...old }); put.push({ ...old, asked: String(t.asked || ''), parts: parts.concat((old.parts || []).filter(x => x.own)), updatedAt: Date.now() }); }
+    else put.push(newSugg(String(t.name).trim(), year, { asked: String(t.asked || ''), parts, order: base++ }));
+  });
+  if (!n) { await openDialog({ title: 'Import the questions first', primary: 'OK', secondary: null, html: '<p>None of the questions in this suggestion file is in your book yet. Import the question files, then import this file again.</p>' }); return; }
+  await save({ exams: put });
+  const ids = new Set(put.map(x => x.id)); S.exams = S.exams.filter(x => !ids.has(x.id)).concat(put); reindex(); render();
+  const go = await openDialog({ title: 'Suggestion ready', primary: 'Open', secondary: 'Close', html: `<p><b>${plural(put.length, 'topic')}</b> with ${plural(n, 'question')}.</p>${miss.length ? `<p class="small">Not found in this book: ${miss.length}</p><ul class="small">${miss.slice(0, 15).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`, collect: () => true });
+  if (go) location.hash = '#/sugg';
+}
+
 /* ---------- exam sections (Viva, OSPE, Long case, Short case) ---------- */
 let examSys = '';
 function entryCard(e, i, o = {}) {
@@ -1225,6 +1302,7 @@ function entryCard(e, i, o = {}) {
       <span class="qa-n">${i + 1}</span>
       <div class="qa-title">${path}${titleBlock(e, 'h3')}${pills ? `<div class="ptags">${pills}</div>` : ''}</div>
       <span class="qa-tools">
+        ${o.sg ? `<button class="icon-btn sgread${o.read ? ' on' : ''}" data-act="sugg-read" data-id="${e.id}" data-t="${o.sg}" aria-pressed="${!!o.read}" aria-label="Read" title="Mark as read">${ic('check', 18)}</button>` : ''}
         ${o.rev ? `<button class="icon-btn" data-act="rev-remove" data-id="${e.id}" data-key="${o.rev}" aria-label="Done revising, remove from this list" title="Done revising: remove from this list">${ic('check', 18)}</button>` : ''}
         <button class="icon-btn" data-act="qa-tags" data-id="${e.id}" aria-label="Tags and exam year" title="Tags and exam year">${ic('tag', 17)}</button>
         <button class="icon-btn" data-act="print-item" data-id="${e.id}" aria-label="Print" title="Print or save as PDF">${ic('print', 17)}</button>
@@ -1311,6 +1389,7 @@ const NAV_COL = { viva: '#C23A7A', ospe: '#1E8296', long: '#BE3B33', short: '#8C
 function navTop(r) {
   const it = (on, href, icon, name, col, n) => `<a class="tree-home${on ? ' on' : ''}" href="${href}" style="--c:${col}"${on ? ' aria-current="page"' : ''}><span class="nb">${ic(icon, 19)}${n ? `<span class="nn">${n}</span>` : ''}</span><span class="nl">${esc(name)}</span></a>`;
   return '<div class="navgrid">' + it(r.v === 'home', '#/', 'home', 'All systems', '#2563C9') +
+    (notesOn() && suggs().length ? it(r.v === 'sugg', '#/sugg', 'star', 'Suggestion', '#B7791F') : '') +
     it(r.v === 'study', '#/study/night', 'flag', 'Revision', '#D05A22') +
     it(r.v === 'papers', '#/papers', 'file', 'Past papers', '#2C7D4A') +
     (notesOn() ? it(r.v === 'notes', '#/notes', 'note', 'Quick Notes', '#7C4FD0', S.notes.length) : '') +
@@ -1373,6 +1452,8 @@ function render(keepScroll) {
     html = viewNotes(); title = 'Quick Notes';
   } else if (r.v === 'study') {
     html = viewStudy(r.key); title = 'Revision and tags';
+  } else if (r.v === 'sugg') {
+    html = viewSugg(r); title = 'Suggestion';
   } else if (r.v === 'papers') {
     html = viewPapers(r); title = 'Past papers';
   } else if (r.v === 'exam') {
@@ -3476,6 +3557,7 @@ function mergeImportFiles(list) {
   return { app: 'fcps-book-import', version: 1, systems: [...by.values()], exams: list.flatMap(d => d.exams || []) };
 }
 async function importDocument(data) {
+  if (data && data.app === 'fcps-book-import' && data.suggestion && Array.isArray(data.suggestion.topics)) return importSugg(data.suggestion);
   if (!data || data.app !== 'fcps-book-import' || !Array.isArray(data.systems)) throw new Error('bad');
   const files = data.systems.filter(x => x && String(x.name || '').trim());
   const exams = (Array.isArray(data.exams) ? data.exams : []).filter(e => e && examById(e.kind) && String(e.title || '').trim());
@@ -3584,7 +3666,7 @@ async function importBackup(data) {
   const nodes = data.nodes.filter(n => n && n.id && n.name && sysIds.has(n.systemId)).map(n => ({ id: n.id, systemId: n.systemId, parentId: n.parentId || null, name: String(n.name), order: +n.order || 0, createdAt: n.createdAt || Date.now() }));
   const nodeIds = new Set(nodes.map(n => n.id));
   const qas = data.qas.filter(q => q && q.id && nodeIds.has(q.nodeId) && sysIds.has(q.systemId)).map(q => ({ id: q.id, systemId: q.systemId, nodeId: q.nodeId, q: String(q.q || ''), ...(srcsOf(q).length ? { src: q.src.filter(srcOk) } : {}), ...(q.qh ? { qh: sanitize(q.qh, false) } : {}), a: sanitize(q.a || '', false), tags: Array.isArray(q.tags) ? q.tags.filter(x => typeof x === 'string').slice(0, 30) : [], rev: Array.isArray(q.rev) ? q.rev.filter(revById) : [], order: +q.order || 0, createdAt: q.createdAt || Date.now(), updatedAt: q.updatedAt || Date.now() }));
-  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && (examById(x.kind) || x.kind === 'wlink')).map(x => ({ id: x.id, kind: x.kind, title: String(x.title || ''), ...(srcsOf(x).length ? { src: x.src.filter(srcOk) } : {}), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: x.kind === 'wlink' ? linkIds(x.body) : sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
+  const exams = (Array.isArray(data.exams) ? data.exams : []).filter(x => x && x.id && (examById(x.kind) || x.kind === 'wlink')).map(x => ({ id: x.id, kind: x.kind, ...(x.kind === 'wlink' && x.sugg ? { sugg: String(x.sugg), name: String(x.name || ''), asked: String(x.asked || ''), done: (x.done || []).filter(k => typeof k === 'string'), parts: (x.parts || []).map(z => ({ t: String(z.t || ''), s: String(z.s || ''), ...(z.hot ? { hot: 1 } : {}), ...(z.own ? { own: 1 } : {}), ids: (z.ids || []).filter(k => typeof k === 'string') })) } : {}), title: String(x.title || ''), ...(srcsOf(x).length ? { src: x.src.filter(srcOk) } : {}), ...(x.th ? { th: sanitize(x.th, false) } : {}), body: x.kind === 'wlink' ? linkIds(x.body) : sanitize(x.body || '', false), systemId: sysIds.has(x.systemId) ? x.systemId : null, tags: Array.isArray(x.tags) ? x.tags.filter(t => typeof t === 'string').slice(0, 30) : [], rev: Array.isArray(x.rev) ? x.rev.filter(revById) : [], order: +x.order || 0, createdAt: x.createdAt || Date.now(), updatedAt: x.updatedAt || Date.now() }));
   const mode = await openDialog({
     title: 'Restore from backup', primary: 'Restore', wide: false,
     html: `<p>This file has ${plural(systems.length, 'system')}, ${plural(nodes.length, 'topic/subtopic')}, ${plural(qas.length, 'question')} and ${exams.length} exam ${exams.length === 1 ? 'entry' : 'entries'}.</p>
@@ -3671,7 +3753,7 @@ const linkTargets = v => linkIds(v).split(' ').filter(Boolean).map(linkTarget).f
 /* One record holds the spellings ("thyroid storm, DKA") and where they lead. The writing itself is never changed:
    the links are put on the answers each time they are shown. */
 const wordList = v => Array.from(new Set(String(v || '').split(/[,;\n]+/).map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x.length > 1))).slice(0, 20);
-const wordRecs = () => S.exams.filter(isWord);
+const wordRecs = () => S.exams.filter(e => isWord(e) && !e.sugg);
 const wordRec = words => { const want = wordList(words).map(x => x.toLowerCase()); return wordRecs().find(r => wordList(r.title).some(x => want.includes(x.toLowerCase()))); };
 async function saveWords(rec, words, ids) {
   const terms = wordList(words), taken = new Set(terms.map(x => x.toLowerCase())), put = [], del = [];
@@ -3890,6 +3972,22 @@ const ACT = {
   'backup-now': () => exportBackup(),
   'backup-later': () => { ST.bkLater = Date.now(); saveST(); render(true); },
   'import-file': () => pickBackup(),
+  'sugg-read': async el => {
+    const t = suggs().find(x => x.id === el.dataset.t), id = el.dataset.id; if (!t) return;
+    const on = !(t.done || []).includes(id); t.done = on ? (t.done || []).concat(id) : t.done.filter(k => k !== id);
+    el.classList.toggle('on', on); el.setAttribute('aria-pressed', on);
+    const sub = $('#main .page-head .sub'); if (sub) sub.textContent = `${suggSay(suggCount([t]))}${t.asked ? `. Asked in ${t.asked} sessions` : ''}`;
+    await saveSugg(t);
+  },
+  'sugg-add': async () => { const n = await askSuggName('New suggestion topic'); if (!n) return; const t = newSugg(n, suggYear()); S.exams.push(t); await saveSugg(t); location.hash = '#/sugg/' + t.id; },
+  'sugg-menu': el => {
+    const t = suggs().find(x => x.id === el.dataset.id); if (!t) return;
+    openMenu(el, [
+      { label: 'Rename', icon: 'edit', run: async () => { const n = await askSuggName('Rename topic', t.name); if (n) { t.name = n; await saveSugg(t); render(true); } } },
+      { label: 'Mark all as not read', icon: 'check', run: async () => { t.done = []; await saveSugg(t); render(true); } },
+      '-', { label: 'Delete this topic', icon: 'trash', danger: true, run: async () => { S.exams = S.exams.filter(x => x.id !== t.id); await save({}, { exams: [t.id] }); reindex(); location.hash = '#/sugg'; toast('Topic deleted. Its questions stay in the book.', { undo: () => restore({ exams: [t] }) }); } }
+    ]);
+  },
   'dash-down': () => { ST.dashSize = Math.max(11, (ST.dashSize || 17) - 1); saveST(); applyLook(); },
   'dash-up': () => { ST.dashSize = Math.min(22, (ST.dashSize || 17) + 1); saveST(); applyLook(); },
   'print-item': el => { const it = findItem(el.dataset.id); if (it) printItem(it); },
@@ -3947,6 +4045,7 @@ const ACT = {
     openMenu(el, [
       { label: 'Edit', icon: 'edit', run: () => openEditor(q.nodeId, q) },
       { label: 'Tags and exam year', icon: 'tag', run: () => ACT['qa-tags']({ dataset: { id: q.id } }) },
+      ...(notesOn() ? [{ label: 'Suggestion topics', icon: 'star', run: () => suggPick(q.id) }] : []),
       { label: 'Move to another topic', icon: 'move', run: () => moveQa(q.id) },
       '-', ...(parseRoute().v === 'node' ? [...orderItems('qas', qasOf(q.nodeId), q.id, false), '-'] : []),
       { label: 'Delete question', icon: 'trash', danger: true, run: () => deleteQa(q.id) }
