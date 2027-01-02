@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.23';
+const APP_VERSION = 'Phase 5.24';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -3494,7 +3494,7 @@ async function importDocument(data) {
   });
   if (!choice) throw new Error('cancelled');
 
-  const now = Date.now(), added = { systems: [], nodes: [], qas: [], exams: [] };
+  const now = Date.now(), added = { systems: [], nodes: [], qas: [], exams: [] }, dated = new Map();   /* questions already here that get another exam year */
   let dup = 0, newTopics = 0; const unknownTags = new Set();
   const findTag = t => { const v = String(t).trim().toLowerCase(); const f = allTags().find(x => x.id.toLowerCase() === v || x.name.toLowerCase() === v); if (!f) unknownTags.add(String(t)); return f ? f.id : null; };
   const findRev = t => { const v = String(t).trim().toLowerCase(); const f = REVS.find(x => x.id === v || x.name.toLowerCase() === v || x.short.toLowerCase() === v); return f ? f.id : null; };
@@ -3529,7 +3529,16 @@ async function importDocument(data) {
   const addQs = (node, list) => (list || []).forEach(q => {
     const qt = String((q && q.q) || '').trim(); if (!qt) return;
     const set = seenFor(node.id), k = normQ(qt);
-    if (choice.skip && set.has(k)) { dup++; return; }
+    if (choice.skip && set.has(k)) {
+      dup++;
+      const more = mapS(q.exam), fresh = added.qas.find(z => z.nodeId === node.id && normQ(z.q) === k);
+      if (!more.length) return;
+      if (fresh) { setSrc(fresh, mergeSrc(fresh.src || [], more)); return; }
+      const old = qasOf(node.id).find(z => normQ(z.q) === k); if (!old) return;
+      const was = (dated.get(old.id) || old).src || [], next = mergeSrc(was, more);
+      if (next.join() !== mergeSrc([], was).join()) dated.set(old.id, setSrc({ ...old, updatedAt: now }, next));
+      return;
+    }
     set.add(k);
     let a = sanitize(asHtml(q.a), false); if (!hasBody(a)) a = '';
     added.qas.push(setSrc({ id: uid(), systemId: node.systemId, nodeId: node.id, q: qt, a, tags: mapT(q.tags), rev: mapR(q.rev), order: ordFor(node.id), createdAt: now, updatedAt: now }, mapS(q.exam)));
@@ -3547,19 +3556,23 @@ async function importDocument(data) {
     added.exams.push(setSrc({ id: uid(), kind: e.kind, title: String(e.title).trim(), body, systemId: sid, tags: mapT(e.tags), rev: mapR(e.rev), order: all.length ? Math.max(...all.map(z => z.order)) + 1 : 0, createdAt: now, updatedAt: now }, mapS(e.exam)));
   });
 
-  await save({ systems: added.systems, nodes: added.nodes, qas: added.qas, exams: added.exams });
+  const before = S.qas.filter(z => dated.has(z.id));
+  await save({ systems: added.systems, nodes: added.nodes, qas: added.qas.concat([...dated.values()]), exams: added.exams });
+  S.qas = S.qas.map(z => dated.get(z.id) || z);
   S.systems.push(...added.systems); S.nodes.push(...added.nodes); S.qas.push(...added.qas); S.exams.push(...added.exams);
   reindex(); render();
   const undo = async () => {
     const ids = k => new Set(added[k].map(z => z.id)), sI = ids('systems'), nI = ids('nodes'), qI = ids('qas'), eI = ids('exams');
     S.systems = S.systems.filter(z => !sI.has(z.id)); S.nodes = S.nodes.filter(z => !nI.has(z.id)); S.qas = S.qas.filter(z => !qI.has(z.id)); S.exams = S.exams.filter(z => !eI.has(z.id));
-    await save({}, { systems: [...sI], nodes: [...nI], qas: [...qI], exams: [...eI] });
+    const back = before.filter(z => S.qas.some(x => x.id === z.id)).map(z => setSrc({ ...S.qas.find(x => x.id === z.id), updatedAt: Date.now() }, z.src || [])), bk = new Map(back.map(z => [z.id, z]));
+    S.qas = S.qas.map(z => bk.get(z.id) || z);
+    await save({ qas: back }, { systems: [...sI], nodes: [...nI], qas: [...qI], exams: [...eI] });
     reindex(); render(); toast('Import undone');
   };
   await openDialog({
     title: 'Import finished', primary: 'Done', secondary: null,
     html: `<p><b>${plural(added.qas.length, 'question')}</b> added${added.exams.length ? ` and ${added.exams.length} exam ${added.exams.length === 1 ? 'entry' : 'entries'}` : ''}.</p>
-      <ul class="imp-sum"><li>${plural(added.systems.length, 'new system')}</li><li>${newTopics} new ${newTopics === 1 ? 'topic or subtopic' : 'topics and subtopics'}</li><li>${plural(dup, 'duplicate')} skipped</li>${unknownTags.size ? `<li>Tags not recognised and left out: ${esc([...unknownTags].join(', '))}</li>` : ''}</ul>
+      <ul class="imp-sum"><li>${plural(added.systems.length, 'new system')}</li><li>${newTopics} new ${newTopics === 1 ? 'topic or subtopic' : 'topics and subtopics'}</li><li>${plural(dup, 'duplicate')} skipped</li>${dated.size ? `<li>Exam year added to ${plural(dated.size, 'question')} already here</li>` : ''}${unknownTags.size ? `<li>Tags not recognised and left out: ${esc([...unknownTags].join(', '))}</li>` : ''}</ul>
       <button type="button" class="btn small" id="impUndo">Undo this import</button>`,
     onOpen: d => $('#impUndo', d).addEventListener('click', async () => { d.close(); await undo(); })
   });
