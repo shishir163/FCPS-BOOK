@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.25';
+const APP_VERSION = 'Phase 5.26';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1435,6 +1435,52 @@ function renderTree() {
 
 /* ============================== render ============================== */
 let flashId = null;
+/* ---------- staying at the same place ----------
+   Pictures get their height a moment after the page is drawn, so the place is set again as each one arrives,
+   until all are in or the reader scrolls. */
+let held = null;
+const letGo = () => { held = null; };
+['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, letGo, { passive: true, capture: true }));
+function holdPlace(put) {
+  const me = held = { put }, wait = $$('#main img').filter(i => !i.complete || !i.naturalWidth);
+  put();
+  let left = wait.length; if (!left) { requestAnimationFrame(() => { if (held === me) { put(); held = null; } }); return; }
+  const one = () => { left--; if (held !== me) return; put(); if (!left) requestAnimationFrame(() => { if (held === me) { put(); held = null; } }); };
+  wait.forEach(i => { i.addEventListener('load', one, { once: true }); i.addEventListener('error', one, { once: true }); });
+}
+const INK = /[^\s\u200B\uFEFF]/g;
+/* how many letters come before a point, and the other way round: the point after so many letters */
+function inkBefore(root, node, off) {
+  const r = document.createRange(); r.selectNodeContents(root); r.setEnd(node, off);
+  return (r.toString().match(INK) || []).length;
+}
+function inkPoint(root, n) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let t, last = null;
+  while ((t = w.nextNode())) {
+    let m; INK.lastIndex = 0;
+    while ((m = INK.exec(t.data))) { last = [t, m.index]; if (n-- <= 0) { INK.lastIndex = 0; return last; } }
+  }
+  return last;
+}
+const inkTop = (node, off) => {
+  const r = document.createRange(); r.setStart(node, off); if (node.nodeType === 3 && off < node.length) r.setEnd(node, off + 1);
+  const b = r.getClientRects()[0]; if (b && b.height) return b.top;
+  const el = node.nodeType === 1 ? node.childNodes[off] && node.childNodes[off].nodeType === 1 ? node.childNodes[off] : node : node.parentElement;
+  return el.getBoundingClientRect().top;
+};
+/* bring the edited words of a saved question to where they were on the screen */
+function showSpot(id, spot) {
+  const main = $('#main'), el = $('#qa-' + id); if (!el) return false;
+  el.classList.remove('closed'); collapsed.delete(id);
+  const m = main.getBoundingClientRect();
+  holdPlace(() => {
+    const e = $('#qa-' + id); if (!e) return;
+    const b = $('.qa-body', e), at = spot.n > 0 && !spot.q ? inkPoint(b, spot.n) : null;
+    const y = at ? inkTop(at[0], at[1]) : e.getBoundingClientRect().top;
+    main.scrollTop += y - (at ? Math.max(m.top + 90, Math.min(m.top + m.height * .55, spot.y)) : m.top + 14);
+  });
+  return true;
+}
 function render(keepScroll) {
   const main = $('#main'), sc = main.scrollTop, r = parseRoute();
   let html = '', title = 'FCPS ANAESTHESIA';
@@ -1463,12 +1509,13 @@ function render(keepScroll) {
   if (r.v !== 'search') { const qi = $('#q'); if (qi && document.activeElement !== qi) qi.value = ''; }
   main.innerHTML = html;
   document.title = title === 'FCPS ANAESTHESIA' ? title : `${title} · FCPS ANAESTHESIA`;
-  main.scrollTop = keepScroll ? sc : 0;
-  const fid = r.v === 'node' ? r.qa : (r.v === 'exam' ? r.id : null);
+  if (!keepScroll) { letGo(); main.scrollTop = 0; }
+  const fid = keepScroll ? null : r.v === 'node' ? r.qa : (r.v === 'exam' ? r.id : null);
   if (fid) { const el = $('#qa-' + fid); if (el) { el.classList.remove('closed'); collapsed.delete(fid); el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }
   if (flashId) { const el = $('#qa-' + flashId); if (el) { el.classList.add('flash'); if (!keepScroll) el.scrollIntoView({ block: 'nearest' }); } flashId = null; }
   autoLink(main);
   paint(main);
+  if (keepScroll) holdPlace(held ? held.put : () => { main.scrollTop = sc; });
   renderTree();
 }
 function onRoute() {
@@ -3457,7 +3504,19 @@ function openEditor(nodeId, qa, kind, ctx) {
   }
   d.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (isNote) flushNote(); else doSave(false); } });
 
+  /* the place being worked on: the cursor if it is in view, otherwise the first writing in view */
+  const spotNow = () => {
+    const v = seen(), ok = y => y >= v.top - 4 && y <= v.bottom;
+    if (saved && cur.contains(saved.startContainer)) {
+      const y = inkTop(saved.startContainer, saved.startOffset);
+      if (ok(y)) return { q: cur === eq, n: cur === eq ? 0 : inkBefore(ed, saved.startContainer, saved.startOffset), y };
+    }
+    const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let t;
+    while ((t = w.nextNode())) { if (!t.data.trim()) continue; const y = inkTop(t, 0); if (ok(y)) return { n: inkBefore(ed, t, 0), y }; }
+    return { n: 0, y: v.top };
+  };
   async function doSave(next) {
+    const spot = spotNow();
     normaliseBlocks(eq);
     const titleHtml = sanitize(eq.innerHTML, false), qv = plainOf(titleHtml);
     if (!qv) { toast(isEntry ? 'Type a title first' : 'Type the question first'); eq.focus(); return; }
@@ -3490,7 +3549,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     reindex(); flashId = rec.id;
     if (next) {
       clearCells(); eq.innerHTML = ''; ed.innerHTML = ''; tableBar(); paint(eq.parentNode); paint(ed.parentNode); box = null; showBox(); fig = null; showFig(); cur = ed; saved = null; resetHistory(); edTags = []; edRev = []; showPills(); base = snap(); ed.blur(); eq.blur(); eq.focus(); scroller.scrollTop = 0; render(true); toast('Saved. Ready for the next one.');
-    } else { base = snap(); cleanup(); render(true); toast('Saved'); }
+    } else { base = snap(); cleanup(); render(true); showSpot(rec.id, spot); toast('Saved'); }
   }
   if (!isNote) { d.showModal(); paint(ed.parentNode); base = snap(); resetHistory(); (qa ? ed : eq).focus(); return; }
   document.body.classList.add('note-open');
