@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = 'Phase 5.26';
+const APP_VERSION = 'Phase 5.27';
 
 /* ============================== utilities ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -3137,6 +3137,20 @@ function openEditor(nodeId, qa, kind, ctx) {
 
   /* keep the cursor from hiding under the toolbar while typing */
   const scroller = $('.ed-scroll', d), bars = $('.ed-bars', d);
+  /* The tools stay on top of the writing. The browser must not move the writing to "show" a tool that gets the focus. */
+  const palInView = () => {
+    const v = scroller.getBoundingClientRect(), stuck = bars.getBoundingClientRect().top <= v.top + 1, over = pal.getBoundingClientRect().bottom - v.bottom + 8;
+    if (!stuck && over > 0) scroller.scrollTop += Math.min(over, bars.getBoundingClientRect().top - v.top);
+  };
+  let toolTop = null, toolT = 0;
+  const pinTop = () => { toolTop = scroller.scrollTop; };
+  bars.addEventListener('pointerdown', pinTop, true);
+  bars.addEventListener('keydown', pinTop, true);
+  bars.addEventListener('focusin', () => {
+    if (toolTop === null) return;
+    const t = toolTop, back = () => { if (scroller.scrollTop !== t) scroller.scrollTop = t; };
+    back(); clearTimeout(toolT); requestAnimationFrame(back); toolT = setTimeout(() => { toolTop = null; }, 80);
+  });
   const barsSize = window.ResizeObserver ? new ResizeObserver(() => { scroller.style.scrollPaddingTop = bars.offsetHeight + 12 + 'px'; }) : null;
   if (barsSize) barsSize.observe(bars);
 
@@ -3306,11 +3320,14 @@ function openEditor(nodeId, qa, kind, ctx) {
     show('size', f.size ? String(parseFloat(f.size)) : 'default'); show('font', f.font || 'default');
   };
   document.addEventListener('selectionchange', onSel);
+  let patchOnly = false;   /* colour, font and size change no line's place, so the writing must not move */
   const withSel = fn => {
     cur.focus({ preventScroll: true });
     if (saved && cur.contains(saved.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); }
     try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+    const top = scroller.scrollTop;
     record(false); fn(); paint(cur === ed ? ed.parentNode : eq.parentNode); record(false); onSel(); showFig(); showBox();
+    if (patchOnly) { patchOnly = false; if (scroller.scrollTop !== top) scroller.scrollTop = top; }
   };
   [ed, eq].forEach(el => {
     el.addEventListener('focus', () => {
@@ -3348,7 +3365,7 @@ function openEditor(nodeId, qa, kind, ctx) {
   const applyColor = (kind, c) => {
     const patch = { [kind === 'fore' ? 'color' : 'bg']: c === 'none' ? null : c };
     if (cells.length && cur === ed) eachCell(() => formatSelection(ed, patch));
-    else withSel(() => formatSelection(cur, patch));
+    else { patchOnly = true; withSel(() => formatSelection(cur, patch)); }
     if (c !== 'none') { ST[kind === 'fore' ? 'lastFore' : 'lastBack'] = c; saveST(); $(`[data-bar="${kind}"]`, d).style.background = c; }
     pal.hidden = true;
   };
@@ -3413,7 +3430,7 @@ function openEditor(nodeId, qa, kind, ctx) {
     const ta = e.target.closest('[data-t]');
     if (ta) { tableAct(ta.dataset.t); return; }
     const tn = e.target.closest('[data-tnew]');
-    if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); pal.scrollIntoView({ block: 'nearest' }); return; }
+    if (tn) { if (!pal.hidden && pal.dataset.kind === 'table') pal.hidden = true; else showTableNew(tn); palInView(); return; }
     const mv = e.target.closest('[data-tab]');
     if (mv) { tabKey(mv.dataset.tab === '-1', true); return; }
     const cb = e.target.closest('[data-caseb]');
@@ -3422,10 +3439,10 @@ function openEditor(nodeId, qa, kind, ctx) {
       pal.dataset.kind = 'case'; pal.hidden = false;
       pal.innerHTML = `<div class="tnew">${[['upper', 'ALL CAPITAL'], ['lower', 'all small'], ['sentence', 'Sentence case']].map(([k, l]) => `<button type="button" class="btn small" data-case="${k}">${l}</button>`).join('')}</div>`;
       pal.style.left = Math.min(cb.offsetLeft, Math.max(0, $('.tb', d).clientWidth - 200)) + 'px';
-      pal.scrollIntoView({ block: 'nearest' }); return;
+      palInView(); return;
     }
     const pb = e.target.closest('[data-pal]');
-    if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else { showPal(pb, pb.dataset.pal); pal.scrollIntoView({ block: 'nearest' }); } return; }
+    if (pb) { if (!pal.hidden && pal.dataset.kind === pb.dataset.pal) pal.hidden = true; else { showPal(pb, pb.dataset.pal); palInView(); } return; }
     const a = e.target.closest('[data-e]');
     if (a) {
       if (a.dataset.e === 'cancel') tryClose();
